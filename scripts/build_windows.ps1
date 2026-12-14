@@ -29,6 +29,21 @@ function Resolve-FleetBuildPath([string]$Path) {
     }
     return $Full
 }
+function Get-FleetBuildDigest([string]$Path) {
+    $CheckedPath = Resolve-FleetBuildPath $Path
+    $Digest = [Security.Cryptography.SHA256]::Create()
+    try {
+        $Stream = [IO.File]::OpenRead($CheckedPath)
+        try {
+            return [BitConverter]::ToString($Digest.ComputeHash($Stream)).Replace('-', '')
+        } finally {
+            $Stream.Dispose()
+        }
+    } finally {
+        $Digest.Dispose()
+    }
+}
+
 function New-FleetBuildDirectory([string]$Path) {
     $Target = Resolve-FleetBuildPath $Path
     if (Test-Path -LiteralPath $Target) { throw "请使用新目录，现有文件将保留 $Target" }
@@ -108,7 +123,7 @@ try {
         $From = Resolve-FleetBuildPath (Join-Path $Stage $Name)
         $To = Resolve-FleetBuildPath (Join-Path $Release $Name)
         [IO.File]::Copy($From, $To, $false)
-        if ((Get-FileHash -LiteralPath $From).Hash -ne (Get-FileHash -LiteralPath $To).Hash) {
+        if ((Get-FleetBuildDigest $From) -ne (Get-FleetBuildDigest $To)) {
             throw "复制校验未通过 $Name"
         }
     }

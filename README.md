@@ -8,7 +8,6 @@
 
 [![Windows x64](https://img.shields.io/badge/Windows-x64-1268A6?style=flat-square)](docs/WINDOWS_CLIENT.md)
 [![下载 v1.0.0](https://img.shields.io/badge/Release-v1.0.0-096654?style=flat-square)](https://github.com/wangsiyi7/NotebookLM-Fleet-Desktop/releases/tag/v1.0.0)
-[![Windows 构建前检查](https://github.com/wangsiyi7/NotebookLM-Fleet-Desktop/actions/workflows/windows.yml/badge.svg?branch=main)](https://github.com/wangsiyi7/NotebookLM-Fleet-Desktop/actions/workflows/windows.yml)
 [![MIT 许可证](https://img.shields.io/badge/License-MIT-52655F?style=flat-square)](LICENSE)
 
 [**下载安装版**](https://github.com/wangsiyi7/NotebookLM-Fleet-Desktop/releases/download/v1.0.0/NotebookLM-Fleet-v1.0.0-Setup-win64.exe)　·　[**下载便携版**](https://github.com/wangsiyi7/NotebookLM-Fleet-Desktop/releases/download/v1.0.0/NotebookLM-Fleet-v1.0.0-portable-win64.zip)　·　[**查看全部版本**](https://github.com/wangsiyi7/NotebookLM-Fleet-Desktop/releases)
@@ -129,7 +128,7 @@ Set-Location -LiteralPath D:\vibecoding\NotebookLM-Fleet-Desktop
 
 依赖由 [pyproject.toml](pyproject.toml) 和 [uv.lock](uv.lock) 固定。同步脚本会从 GitHub 获取两个生态组件，无需额外克隆同级仓库。回归测试另需 Node.js，打包安装器另需 Inno Setup 6。
 
-[Windows 使用手册](docs/WINDOWS_CLIENT.md) · [测试及构建步骤](docs/WINDOWS_BUILD.md) · [贡献指南](CONTRIBUTING.md) · [隐私与安全](SECURITY.md)
+[Windows 使用手册](docs/WINDOWS_CLIENT.md) · [测试及构建步骤](docs/WINDOWS_BUILD.md) · [本机验收记录](docs/VERIFICATION.md) · [贡献指南](CONTRIBUTING.md) · [隐私与安全](SECURITY.md)
 
 ## 来源与许可
 

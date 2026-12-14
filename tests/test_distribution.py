@@ -33,7 +33,7 @@ def test_agent_install_integrity_and_version():
 
 def test_repository_document_links_exist():
     for name in ("README.md", "INSTALL_FOR_AGENTS.md", "SECURITY.md", "CONTRIBUTING.md",
-                 "docs/ARCHITECTURE.md", "docs/WINDOWS_BUILD.md"):
+                 "docs/ARCHITECTURE.md", "docs/VERIFICATION.md", "docs/WINDOWS_BUILD.md"):
         doc = ROOT / name
         text = doc.read_text("utf-8")
         paths = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'<img src="([^"]+)"', text)

@@ -70,7 +70,7 @@ if ($LASTEXITCODE) { throw '客户端验收失败' }
 
 ### 逐项核对
 
-- 双击安装前，请用 `Get-FileHash -LiteralPath <文件> -Algorithm SHA256` 对照 `SHA256SUMS.txt`。摘要用于检查文件是否一致，发布者身份须另行验证。
+- 双击安装前，请在 PowerShell 7 用 `Get-FileHash -LiteralPath <文件> -Algorithm SHA256` 对照 `SHA256SUMS.txt`。在缺少该命令的 Windows PowerShell 5.1 中，可用 `certutil.exe -hashfile "<文件路径>" SHA256` 核对。摘要用于检查文件是否一致，发布者身份须另行验证。
 - 使用空目录分别解压 ZIP 和安装器。测试安装器可传 `/FLEETEXTRACT=1 /VERYSILENT /SP- /NORESTART /NOICONS /NOCLOSEAPPLICATIONS` 和 `/DIR=` 后接独立的 D 盘目标目录。该模式跳过卸载登记、快捷方式和安装后启动。常规安装另有注册卸载器的步骤。
 - 核对两者中主程序和所有 `_internal` 文件的摘要。便携程序验收时清除当前测试进程的 `FLEET_DATA_DIR` 与 `FLEET_DB_PATH`，确认数据写在解压目录。安装程序验收时用单独的测试数据目录。将 `DEFAULT_MASTER_EMAIL` 留空，保持测试授权目录为空。
 - 启动主窗，核对端口文件中的进程和版本，验证托盘隐藏、恢复、重复启动唤回与退出。通过「系统设置 → 网络与证书 → 检查内嵌 Edge」查看真实网页，无需在诊断窗口登录。
