@@ -21,10 +21,12 @@ from pydantic import BaseModel
 from .adapters import nlm_py_adapter, official_api
 from .adapters.baidupan_adapter import auth_manager as baidu_auth_manager
 from .api.accounts import router as accounts_router
+from .api.browser_usage import router as browser_usage_router
 from .api.cloud_bridge import router as cloud_bridge_router
 from .api.colab import router as colab_router
 from .api.drive import router as drive_router
 from .api.inventory import router as inventory_router
+from .api.knowledge import router as knowledge_router
 from .api.official import router as official_router
 from .api.system import router as system_router
 from .api.tasks import router as tasks_router
@@ -138,7 +140,9 @@ app.add_middleware(
 )
 
 app.include_router(accounts_router)
+app.include_router(browser_usage_router)
 app.include_router(inventory_router)
+app.include_router(knowledge_router)
 app.include_router(tasks_router)
 app.include_router(drive_router)
 app.include_router(workspace_router)
@@ -177,6 +181,32 @@ async def serve_dashboard() -> FileResponse:
     return FileResponse(
         get_resource_path("web/index.html"),
         headers={"Cache-Control": "no-store, no-cache, must-revalidate", "Pragma": "no-cache"},
+    )
+
+
+@app.get("/knowledge", include_in_schema=False)
+async def research_home(request: Request) -> FileResponse:
+    require_local(request)
+    return FileResponse(
+        get_resource_path("fleet_core/web/index.html"),
+        headers={
+            "Cache-Control": "no-store",
+            "X-Frame-Options": "DENY",
+            "Content-Security-Policy": "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+        },
+    )
+
+
+@app.get("/knowledge-ui/{asset}", include_in_schema=False)
+async def research_asset(asset: str, request: Request) -> FileResponse:
+    require_local(request)
+    if asset not in {"workspace.js", "model.js", "workspace.css", "shell.css"}:
+        raise HTTPException(404, "工作区资源不存在")
+    return FileResponse(
+        get_resource_path("fleet_core/web/" + asset),
+        media_type="text/javascript" if asset.endswith(".js") else "text/css",
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
+                 "Cross-Origin-Resource-Policy": "same-origin"},
     )
 
 

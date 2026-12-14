@@ -250,6 +250,10 @@ async def fleet_enqueue_batch(
     preferred_alias: str | None = None,
 ) -> dict[str, Any]:
     """Queue batch Studio generation or Chat Q&A tasks for a topic across the quota-aware account pool."""
+    from .core.knowledge_studio import creation_error
+    reason = creation_error([action.strip() for action in actions])
+    if reason:
+        raise ValueError(reason)
     await _ensure_ready()
     resolved_lang = nlm_py_adapter.normalize_studio_language(language)
     topic = await fetch_one("SELECT * FROM topics WHERE name = ?", (topic_name.strip(),))

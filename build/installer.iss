@@ -1,17 +1,17 @@
 ﻿; NotebookLM-Fleet Windows x64。支持常规安装和不写卸载项的独立解包。
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.1.0"
 #endif
 #ifndef PayloadDir
   #define PayloadDir "..\dist\NotebookLM-Fleet"
 #endif
 #ifndef ReleaseDir
-  #define ReleaseDir "..\dist\release\v1.0.0"
+  #define ReleaseDir "..\dist\release\v1.1.0"
 #endif
 
 #define MyAppName "NotebookLM-Fleet"
 #define MyAppPublisher "NotebookLM-Fleet Open Source"
-#define MyAppURL "https://github.com/wangsiyi7/NotebookLM-Fleet"
+#define MyAppURL "https://github.com/wangsiyi7/NotebookLM-Fleet-Desktop"
 #define MyAppExeName "NotebookLM-Fleet.exe"
 
 [Setup]
@@ -61,7 +61,7 @@ Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: startmenu
 Name: "{group}\配置 Edge 或 Chrome"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--setup-browser"; Tasks: startmenu
-Name: "{group}\启动本地服务"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--server-only"; Tasks: startmenu
+Name: "{group}\启动本地服务"; Filename: "{app}\{#MyAppExeName}"; Parameters: "--server-only --knowledge"; Tasks: startmenu
 Name: "{group}\卸载 {#MyAppName}"; Filename: "{uninstallexe}"; Tasks: startmenu
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 

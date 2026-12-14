@@ -20,6 +20,7 @@ from ..config import get_chrome_profile_dir
 from ..core.quota_poller import clear_refresh_cooldown, poll_all_accounts, poll_one_account
 from ..core.win_runtime import get_resource_path
 from ..core.local_access import require_local
+from ..core import desktop_login
 from ..core.discovery import DiscoveryBatch, Identity, import_authorized_profiles, schedule_poll, sync_discovered
 from ..db import (
     TIER_LIMITS,
@@ -124,9 +125,13 @@ async def get_heartbeat_config(request: Request) -> dict[str, Any]:
         "endpoint": "/api/accounts/cookie-heartbeat",
         "service": "notebooklm-fleet",
         "protocol": 2,
+        "desktop_mode": getattr(getattr(request.app.state, "desktop_controller", None), "main_window", None) is not None,
+        "port": getattr(request.app.state, "bound_port", None),
         "sync_endpoint": "/api/accounts/sync-discovered-batch",
         "auto_register": settings["browser_auto_register"] == "true",
         "interval_minutes": int(settings["browser_sync_minutes"]),
+        "usage_enabled": settings.get("browser_usage_enabled") == "true",
+        "usage_request": settings.get("browser_usage_request", "")[:48],
         "max_slots": int(settings["browser_max_slots"]),
         "token": token,
         "extension_dir": str(ext_dir) if ext_dir.exists() else "",
@@ -207,7 +212,38 @@ async def _next_alias(tier: str) -> str:
 
 
 @router.get("")
-async def list_accounts() -> dict[str, Any]:
+async def list_accounts(quota_view: bool = False) -> dict[str, Any]:
+    if quota_view:
+        # The read-only view never opens an SDK profile, browser file or OAuth store.
+        # An expired measurement is kept out of the current fields.
+        rows = await fetch_all(
+            """
+            SELECT a.id,a.email,a.enabled,a.tier,a.nlm_auth_status,
+                   q.status AS quota_status, q.captured_at AS quota_captured_at,
+                   q.five_hour_remaining_pct,q.weekly_remaining_pct,q.five_hour_resets_at,
+                   good.captured_at AS previous_time,
+                   good.five_hour_remaining_pct AS previous_five,
+                   good.weekly_remaining_pct AS previous_week
+              FROM accounts a
+         LEFT JOIN quota_snapshots q ON q.id=(
+                    SELECT id FROM quota_snapshots WHERE account_id=a.id ORDER BY id DESC LIMIT 1)
+         LEFT JOIN quota_snapshots good ON good.id=(
+                    SELECT id FROM quota_snapshots WHERE account_id=a.id
+                      AND status IN ('ready','exhausted','depleted')
+                      AND (five_hour_remaining_pct IS NOT NULL OR weekly_remaining_pct IS NOT NULL)
+                      ORDER BY id DESC LIMIT 1)
+             WHERE a.enabled=1
+            """
+        )
+        for row in rows:
+            previous = {
+                "quota_captured_at": row.pop("previous_time"),
+                "five_hour_remaining_pct": row.pop("previous_five"),
+                "weekly_remaining_pct": row.pop("previous_week"),
+            }
+            if previous["quota_captured_at"] and (row["nlm_auth_status"] == "expired" or row["quota_status"] == "error"):
+                row["last_successful_quota"] = previous
+        return {"quota_view": 1, "accounts": rows}
     accounts = await get_accounts_with_latest_quota()
     for acct in accounts:
         local = nlm_py_adapter.check_local_auth(acct["nlm_profile"])
@@ -328,10 +364,32 @@ async def login_account_nlm(account_id: int) -> dict[str, Any]:
     return nlm_py_adapter.launch_nlm_login(acct["nlm_profile"], browser="chrome")
 
 
-async def _launch_oauth_session(acct: dict[str, Any]) -> tuple[str, int]:
+class DesktopLoginRequest(BaseModel):
+    browser: str = Field(default="edge", pattern="^(edge|chrome)$")
+
+
+@router.post("/{account_id}/desktop-login")
+async def start_desktop_login(account_id: int, body: DesktopLoginRequest, request: Request) -> dict[str, Any]:
+    require_local(request)
+    return await desktop_login.start(account_id, body.browser)
+
+
+@router.get("/{account_id}/desktop-login")
+async def read_desktop_login(account_id: int, request: Request) -> dict[str, Any]:
+    require_local(request)
+    return desktop_login.status(account_id)
+
+
+async def _launch_oauth_session(acct: dict[str, Any], request: Request) -> tuple[str, int]:
+    require_local(request)
+    if not acct.get("enabled"):
+        raise HTTPException(409, "账号已停用，无法启动授权")
     settings = await get_settings_map()
     proxy = (settings.get("official_proxy_url") or "").strip() or None
-    auth_url, port, finish_fn = official_api.start_oauth_flow_for_account(acct["alias"], proxy=proxy)
+    bound = getattr(request.app.state, "bound_port", None) or request.url.port or 8765
+    auth_url, port, finish_fn = official_api.start_oauth_flow_for_account(
+        acct["alias"], proxy=proxy, return_port=bound, login_hint=acct["email"]
+    )
     account_id = int(acct["id"])
 
     async def _run_and_save() -> None:
@@ -342,7 +400,7 @@ async def _launch_oauth_session(acct: dict[str, Any]) -> tuple[str, int]:
                 (account_id,),
             )
         except Exception as exc:  # noqa: BLE001
-            logger.exception("OAuth flow failed for %s: %s", acct["alias"], exc)
+            logger.warning("OAuth flow failed for account #%d (%s)", account_id, type(exc).__name__)
             await execute(
                 "UPDATE accounts SET official_oauth_status = 'error', updated_at = datetime('now', 'localtime') WHERE id = ?",
                 (account_id,),
@@ -355,7 +413,7 @@ async def _launch_oauth_session(acct: dict[str, Any]) -> tuple[str, int]:
 
 
 @router.post("/{account_id}/oauth")
-async def oauth_account_official(account_id: int) -> dict[str, Any]:
+async def oauth_account_official(account_id: int, request: Request) -> dict[str, Any]:
     acct = await fetch_one("SELECT * FROM accounts WHERE id = ?", (account_id,))
     if acct is None:
         raise HTTPException(status_code=404, detail="账号不存在")
@@ -365,7 +423,7 @@ async def oauth_account_official(account_id: int) -> dict[str, Any]:
             detail="尚未放置 data/client_secret.json，请先按页面引导创建桌面端 OAuth 客户端。",
         )
 
-    auth_url, port = await _launch_oauth_session(acct)
+    auth_url, port = await _launch_oauth_session(acct, request)
     return {
         "started": True,
         "alias": acct["alias"],
@@ -377,7 +435,7 @@ async def oauth_account_official(account_id: int) -> dict[str, Any]:
 
 
 @router.get("/{account_id}/oauth-redirect")
-async def oauth_account_redirect(account_id: int) -> Any:
+async def oauth_account_redirect(account_id: int, request: Request) -> Any:
     """Browser-direct 302 redirect creating a fresh OAuth session on every click."""
     acct = await fetch_one("SELECT * FROM accounts WHERE id = ?", (account_id,))
     if acct is None:
@@ -387,7 +445,7 @@ async def oauth_account_redirect(account_id: int) -> Any:
             "<h2>尚未上传 data/client_secret.json</h2><p>请先在控制面板「官方 API & MCP 实验室」上传 Desktop app OAuth JSON。</p>",
             status_code=400,
         )
-    auth_url, _ = await _launch_oauth_session(acct)
+    auth_url, _ = await _launch_oauth_session(acct, request)
     return RedirectResponse(url=auth_url, status_code=302, headers={"Cache-Control": "no-store"})
 
 

@@ -111,7 +111,7 @@
 <body>
   <div class="header">
     <h1>NotebookLM Fleet</h1>
-    <span class="badge">v2.0.0</span>
+    <span class="badge">v2.1.0</span>
   </div>
   <p class="sub">将当前浏览器的 NotebookLM 邮箱与槽位同步到本机。登录凭证保留在浏览器内。</p>
   <button id="syncBtn" class="big-btn" type="button">扫描并同步账号</button>
@@ -122,8 +122,10 @@
 
   <div class="adv">
     <label><input style="width:auto;vertical-align:middle;margin:0 4px" type="checkbox" id="automatic">自动同步 · 每 <span id="period">15 分钟</span></label>
+    <label style="display:block;margin-top:8px"><input style="width:auto;vertical-align:middle;margin:0 4px" type="checkbox" id="desktopOnly">仅同步到桌面客户端</label>
     <div class="sub" style="margin:6px 0 0" id="endpoint">自动查找本机服务</div>
   </div>
+  <p class="sub" style="margin:12px 0 0">点击账号旁的“打开”进入对应的 Gemini Notebook，在“设置 → 用量”查看网页读数。自动同步只登记浏览器账号，不代表已完成桌面登录。</p>
   <script src="discovery.js"></script>
   <script src="popup.js"></script>
 </body>

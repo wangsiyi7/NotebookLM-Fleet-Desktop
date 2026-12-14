@@ -62,17 +62,21 @@ jobs:
           $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $work 'browsers'
           $env:PYINSTALLER_CONFIG_DIR = Join-Path $work 'pyinstaller'
           $python = Join-Path $root '.venv\Scripts\python.exe'
+          & $python .\scripts\vendor_fleet_core.py --check
+          if ($LASTEXITCODE) { throw '核心锁定校验未通过' }
+          $env:FASTMCP_CHECK_FOR_UPDATES = 'off'
           & $python -m pytest -q -rs -o "cache_dir=$work\pytest-cache"
           if ($LASTEXITCODE) { throw 'Python 回归失败' }
-          & $python .\build\package_release.py check --version 1.0.0
+          & $python .\build\package_release.py check --version 1.1.0
           if ($LASTEXITCODE) { throw '发布前检查失败' }
       - name: 检查前端与扩展
         shell: pwsh
         run: |
-          $files = Get-ChildItem -Path 'web\static\js\*.js','browser_extension\*.js' -File
+          $files = Get-ChildItem -Path 'web\static\js\*.js','browser_extension\*.js','fleet_core\web\*.js' -File
           foreach ($file in $files) {
             node --check $file.FullName
             if ($LASTEXITCODE) { throw "语法检查失败 $file" }
           }
-          node --test tests/test_extension.cjs
+          $specs = (Get-ChildItem -Path 'tests\*.cjs' -File).FullName
+          node --test @specs
           if ($LASTEXITCODE) { throw '扩展回归失败' }

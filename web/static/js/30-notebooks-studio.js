@@ -10,13 +10,13 @@ function renderNotebookSelection(){
 function selectNotebookPage(){
   for(const nb of STATE.nb.items){
     if(notebookSelection.size >= 50) break;
-    if(nb.role !== "viewer") notebookSelection.set(nb.id, nb);
+    if(!["unknown","viewer"].includes(nb.role)) notebookSelection.set(nb.id, nb);
   }
   renderNotebooks();
 }
 function openNotebookBatch(){
   const books = [...notebookSelection.values()];
-  const kinds = [["cinematic_video","电影级视频"],["video","讲解视频"],["audio","音频"],["slide_deck","幻灯片"],["quiz","测验"],["flashcards","闪卡"],["infographic","信息图"],["mind_map","思维导图"],["report","报告"],["study_guide","学习指南"],["data_table","数据表"],["chat","依据来源生成文字"],["browser_site","交互 Site（专属浏览器）"]];
+  const kinds = [["cinematic_video","电影级视频"],["video","讲解视频"],["audio","音频"],["slide_deck","幻灯片"],["quiz","测验"],["flashcards","闪卡"],["infographic","信息图"],["mind_map","思维导图"],["report","报告"],["study_guide","学习指南"],["chat","依据来源生成文字"],["browser_site","交互 Site（专属浏览器）"]];
   showModal(
     '<h3>批量生成 · ' + books.length + ' 本</h3>' +
     '<p class="hint">使用每本所属账号与全部来源。Studio 任务提交后在云端渲染。</p>' +
@@ -200,7 +200,7 @@ function renderNotebooks(){
       const scanned = Boolean(nb.studio_scanned || kinds.length);
       const totalStudio = Number(st.total || nb.artifact_count || 0);
       const encTitle = encodeURIComponent(nb.title || "").replaceAll("\u0027","%27");
-      const rolePill = nb.is_master ? '<span class="pill p-green">自有</span>' : `<span class="pill p-blue">${esc(({owner:"持有人",editor:"编辑者",viewer:"查看者"})[nb.role] || "共享")}</span>`;
+      const rolePill = nb.is_master ? '<span class="pill p-green">自有</span>' : `<span class="pill p-blue">${esc(({unknown:"角色待核验",owner:"持有人",editor:"编辑者",viewer:"查看者"})[nb.role] || "共享")}</span>`;
       const studioMini = scanned
         ? (totalStudio ? `<div style="min-width:170px">${renderStudioBarHtml(kinds, true)}<div class="sub">${kinds.slice(0,3).map(k => `${esc(k.icon)}${k.pct}%`).join(" · ")}</div></div>` : '<span class="hint">无产物</span>')
         : `<button class="btn sm" onclick="refreshSingleNbStats(${nb.id}, this)">🔍 扫描</button>`;
@@ -247,7 +247,7 @@ function renderNotebooks(){
       }
       const rolePill = nb.is_master
         ? '<span class="pill p-green">自有</span>'
-        : `<span class="pill p-blue">${esc(({owner:"持有人",editor:"编辑者",viewer:"查看者"})[nb.role] || "共享")}</span>`;
+        : `<span class="pill p-blue">${esc(({unknown:"角色待核验",owner:"持有人",editor:"编辑者",viewer:"查看者"})[nb.role] || "共享")}</span>`;
       const encTitle = encodeURIComponent(nb.title || "").replaceAll("\u0027","%27");
       return `<div class="nb-card">
         <div class="nb-meta-row">
@@ -281,7 +281,7 @@ function renderNotebooks(){
     const choice = document.createElement("input");
     choice.type = "checkbox";
     choice.checked = notebookSelection.has(id);
-    choice.disabled = nb.role === "viewer";
+    choice.disabled = ["unknown","viewer"].includes(nb.role);
     choice.setAttribute("aria-label", "选择 " + nb.title);
     choice.onchange = () => {
       if(!choice.checked) notebookSelection.delete(id);
@@ -631,7 +631,7 @@ function openAccountModal(id=null){
           <option value="free" ${a&&a.tier==="free"?"selected":""}>Free (100本/50源)</option>
         </select>
       </label>
-      <label class="full">Google 邮箱<input id="mEmail" value="${esc(a ? a.email : "")}" placeholder="example@gmail.com"></label>
+      <label class="full">Google 邮箱<input id="mEmail" value="${esc(a ? a.email : "")}" placeholder="user@example.com"></label>
       <label>订阅到期日 (可选)<input id="mExpire" type="date" value="${esc(a && a.expire_date ? a.expire_date : "")}"></label>
       <label>状态<select id="mEnabled"><option value="1" ${!a||a.enabled?"selected":""}>启用调度</option><option value="0" ${a&&!a.enabled?"selected":""}>暂停使用</option></select></label>
       <label class="full">备注<input id="mNote" value="${esc(a ? a.note : "")}" placeholder="例如: 2号Ultra主做视频与音频"></label>
@@ -755,7 +755,7 @@ function openBatchModal(singleTopicId=null){
     ["audio","🎙️ 音频播客"],["video","🎬 视频概览"],["cinematic_video","🎥 电影级视频(固定en)"],
     ["slide_deck","📊 幻灯片"],["quiz","📝 测验"],["flashcards","🗂️ 闪卡"],
     ["infographic","🖼️ 信息图"],["mind_map","🧠 思维导图"],["report","📄 简报文档"],
-    ["study_guide","📚 学习指南"],["data_table","📈 数据表"],["chat","💬 Chat 提问导出"]
+    ["study_guide","📚 学习指南"],["chat","💬 Chat 提问导出"]
   ];
   const acctOpts = ['<option value="">自动调度 (按 5h/周额度最优分配)</option>']
     .concat(STATE.accounts.map(a => `<option value="${a.id}">${esc(a.alias)} (${esc(a.tier)})</option>`)).join("");

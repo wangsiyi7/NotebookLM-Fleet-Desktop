@@ -763,6 +763,8 @@ async def generate_and_download(
     submit_only: bool = False,
 ) -> dict[str, Any]:
     """Generate (or resume an already-submitted) Studio artifact and download it locally."""
+    if not (resume_task_id or "").strip() and kind == "data_table":
+        raise ValueError("上游已停用新建数据表，仍可下载已有数据表")
     resolved_lang, language_note = resolve_studio_language_for_kind(kind, language)
     out_dir = Path(output_dir)
     if not submit_only:

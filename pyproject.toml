@@ -1,6 +1,6 @@
 [project]
 name = "notebooklm-fleet"
-version = "1.0.0"
+version = "1.1.0"
 description = "Multi-account Gemini Notebook / NotebookLM quota monitor, Studio analytics, BaiduPan <-> Google Drive bridge, and Windows x64 desktop hub"
 requires-python = ">=3.11,<3.15"
 dependencies = [

@@ -139,6 +139,8 @@ async def get_official_status() -> dict[str, Any]:
 
 @router.post("/upload-client-secret")
 async def upload_client_secret(request: Request) -> dict[str, Any]:
+    from ..core.local_access import require_local
+    require_local(request)
     ctype = (request.headers.get("content-type") or "").lower()
     raw_json = ""
     manual_secret = ""
@@ -359,6 +361,8 @@ async def verify_official_stack(body: OfficialVerifyRequest) -> dict[str, Any]:
 
 
 def _resolve_channel(req_channel: str, acct: dict[str, Any], settings: dict[str, str]) -> str:
+    if req_channel not in {"auto", "official_rest", "official_mcp", "notebooklm_py"}:
+        raise HTTPException(status_code=422, detail="未知访问通道")
     pid = (settings.get("official_api_project_id") or "").strip()
     oauth_ok = official_api.check_oauth_status(acct["alias"]) == "ok" and bool(pid)
     nlm_ok = nlm_py_adapter.check_local_auth(acct["nlm_profile"]).get("status") == "ok"
@@ -394,6 +398,8 @@ async def list_account_notebooks_live(
     acct = await fetch_one("SELECT * FROM accounts WHERE id = ?", (account_id,))
     if acct is None:
         raise HTTPException(status_code=404, detail="账号不存在")
+    if not acct.get("enabled"):
+        raise HTTPException(status_code=409, detail="该账号已停用")
     settings = await get_settings_map()
     chosen = _resolve_channel(channel, acct, settings)
     pid = (settings.get("official_api_project_id") or "").strip()
@@ -422,6 +428,8 @@ async def list_notebook_sources_live(
     acct = await fetch_one("SELECT * FROM accounts WHERE id = ?", (account_id,))
     if acct is None:
         raise HTTPException(status_code=404, detail="账号不存在")
+    if not acct.get("enabled"):
+        raise HTTPException(status_code=409, detail="该账号已停用")
     settings = await get_settings_map()
     chosen = _resolve_channel(channel, acct, settings)
     pid = (settings.get("official_api_project_id") or "").strip()

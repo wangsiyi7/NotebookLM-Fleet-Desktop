@@ -34,7 +34,7 @@ def test_release_version_and_packaging_contract():
     assert "CreateUninstallRegKey=NormalInstall" in installer
     assert 'Parameters: "--setup-browser"' in installer
     manifest = json.loads((ROOT / "browser_extension/manifest.json").read_text("utf-8"))
-    assert manifest["version"] == release.EXTENSION_VERSION == "2.0.0"
+    assert manifest["version"] == release.EXTENSION_VERSION == "2.1.0"
     assert "*://*.google.com/*" in manifest["host_permissions"]
     assert "cookies" not in manifest["permissions"]
     resources = set(release.resources())

@@ -39,7 +39,8 @@ $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $work 'browsers'
 $python = Join-Path $repo '.venv\Scripts\python.exe'
 & $python -m pytest -q -o "cache_dir=$work\pytest-cache"
 if ($LASTEXITCODE) { throw 'pytest 未通过' }
-node --test tests/test_extension.cjs
+$specs = (Get-ChildItem -Path 'tests\*.cjs' -File).FullName
+node --test @specs
 if ($LASTEXITCODE) { throw '扩展回归未通过' }
 ```
 
@@ -48,14 +49,14 @@ if ($LASTEXITCODE) { throw '扩展回归未通过' }
 在上述环境中执行。脚本找不到编译器时，可通过 `-InnoCompiler` 指定已安装的 `ISCC.exe` 绝对路径。
 
 ```powershell
-& .\scripts\build_windows.ps1 -Version 1.0.0
+& .\scripts\build_windows.ps1 -Version 1.1.0
 ```
 
 1. 检查 Windows AMD64、项目版本、锁文件、运行依赖、MV3 权限和静态资源。
 2. 按 `build/notebooklm_fleet.spec` 调用 PyInstaller，生成带版本属性的目录式程序。每次使用全新暂存目录，默认位于 `build\work`。
 3. 检查主程序内部的 Python 归档，确保两个生态依赖与核心模块都可用。核对静态资源摘要、Edge 运行库、Playwright 驱动与证书，再打包便携版。`portable.flag` 和三个中文启动脚本位于压缩包首层文件夹中。
 4. 使用 `build/installer.iss` 生成简体中文安装向导。[语言文件说明](../build/languages/SOURCE.md) 含来源和校验值。
-5. 检查 PE、ZIP 完整性和文件清单，生成 SHA-256，再将三份成品复制到 `dist\release\v1.0.0`。如果默认发布目录已存在会自动选用带时间和随机后缀的新目录。显式指定的 `-WorkRoot` 和 `-ReleaseDirectory` 必须是新的 D 盘绝对路径。
+5. 检查 PE、ZIP 完整性和文件清单，生成 SHA-256，再将三份成品复制到 `dist\release\v1.1.0`。如果默认发布目录已存在会自动选用带时间和随机后缀的新目录。显式指定的 `-WorkRoot` 和 `-ReleaseDirectory` 必须是新的 D 盘绝对路径。
 
 ## 成品验收
 

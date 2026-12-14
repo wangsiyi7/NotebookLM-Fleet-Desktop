@@ -14,6 +14,7 @@ from typing import Any
 
 from ..adapters import browser_takeover, nlm_py_adapter
 from ..adapters.router import CapabilityRouter
+from ..config import get_db_path
 from ..db import (
     TIER_LIMITS,
     execute,
@@ -248,7 +249,12 @@ def select_account_for_task(
 
 
 _BG_SCHEDULER_TASKS: set[asyncio.Task[Any]] = set()
-_ACCOUNT_COOLDOWN_UNTIL: dict[tuple[str, int], float] = {}
+_ACCOUNT_COOLDOWN_UNTIL: dict[tuple[Path, int], float] = {}
+
+
+def _cooldown_database(db_path: Path | None) -> Path:
+    """Keep account IDs local to the actual ledger, including an active restore."""
+    return (db_path if db_path is not None else get_db_path()).resolve()
 
 
 async def _execute_single_task(
@@ -555,7 +561,7 @@ async def _execute_single_task(
     finally:
         delay_min = float(settings.get("task_delay_min_sec") or 8)
         delay_max = float(settings.get("task_delay_max_sec") or 18)
-        _ACCOUNT_COOLDOWN_UNTIL[(str(db_path or ""), int(account["id"]))] = (
+        _ACCOUNT_COOLDOWN_UNTIL[(_cooldown_database(db_path), int(account["id"]))] = (
             time.monotonic() + random.uniform(delay_min, max(delay_min, delay_max))
         )
 
@@ -599,7 +605,7 @@ async def _run_scheduler_tick_locked(
 ) -> tuple[int, list[Any]]:
     now_utc = datetime.now(timezone.utc)
     now_mono = time.monotonic()
-    db_key = str(db_path or "")
+    db_key = _cooldown_database(db_path)
     tasks = await fetch_all(
         """
         SELECT t.*, nb.source_count AS nb_source_count

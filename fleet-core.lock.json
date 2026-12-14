@@ -1,0 +1,25 @@
+{
+  "commit": "eeb22f5e0cc2a6de73d47d50770fc8c66f19e775",
+  "protocol": 1,
+  "sha256": {
+    "fleet_core/__init__.py": "6052ff0b5a0a5970e825c57ff4e3ec8f2678907455cc7ed3d12230e297b6fa3a",
+    "fleet_core/__main__.py": "f446ece4ce78c8ac668fc0770c4b2bae1b99427ec2e3fd5ed6ee6afbde7c0d44",
+    "fleet_core/agent.py": "25fde63eced4581e284ebf0c6627432ce0cb3217b446a55c61fc741b500b352e",
+    "fleet_core/contracts.py": "258112b1b72628664a85e0c8feab72e4f4ff30ed68b4dda7045bb6fb20aba176",
+    "fleet_core/device.py": "3150353ef6144c9bdee434a9474e091cb9b5a9b1b9ad6361e87fbbc2c1d96dee",
+    "fleet_core/engine.py": "9a9680b87e65e598e433369fc5b1e21912815e939d0fdd44fcdb753cebb62af1",
+    "fleet_core/prompts.py": "642b8c53480946d6ea8aa76b469b3d0d9cd4a2aea20f7f6d0fcbe8d1c0db1647",
+    "fleet_core/retrieval.py": "7774705a9a8682ef6130bc308c10b24bd4b67d523fd9d0374f9eb0b2496559a0",
+    "fleet_core/store.py": "290e902023e4013045d51856bdca8128b7f3c61d8891ed36c158d398333147c6",
+    "fleet_core/web/index.html": "929833ce7f76081bbee56b97da25cdbbae2807934e26f7f1e3efb8ad1f9e291f",
+    "fleet_core/web/model.js": "d89631294b3e2003354b9090abc0b78dcf2f118f727ec63f26766e0bcd7b9e9c",
+    "fleet_core/web/shell.css": "683e75949cfec79e4aca80b016a01299b268663049ddaf225b18143fd754bc86",
+    "fleet_core/web/workspace.css": "c0b07db9d889d6592cf9d0689c607bef3573f2dff7389c74ec10ec81a0c92a25",
+    "fleet_core/web/workspace.js": "25abc9d3f337cefe2ed1da9b12cb01aa9bcb968a8207b02023c76b640e8f84f2",
+    "fleet_core/webhost.py": "0233dc0d658926ca6a01a173942a1a861d982fb3bde723d874d0cfee533cd7fb",
+    "third_party/Fleet-Core.LICENSE": "c488cf6cb27be370d64533ec107c5882084040b9cdaea93037ec921af4610696"
+  },
+  "snapshot_sha256": "20701870acd2f4d1d88f2bc63b73898175f1da840be8c3d6f8b9f71d3efa7ce8",
+  "source": "https://github.com/wangsiyi7/NotebookLM-Fleet-Core",
+  "version": "0.1.0"
+}

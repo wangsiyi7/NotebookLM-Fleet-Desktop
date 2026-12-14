@@ -155,24 +155,26 @@ function navLibrary(sub){ STATE.libSubpath = sub; loadDrive(); }
 function navLibraryUp(){ if(!STATE.libSubpath) return; const parts = STATE.libSubpath.split(/[\\/]+/).filter(Boolean); parts.pop(); STATE.libSubpath = parts.join("/"); loadDrive(); }
 
 function renderLedgerAndSettings(){
-  $("#ledgerBody").innerHTML = STATE.accounts.map(a => `<tr>
-    <td><b>${esc(a.alias)}</b>${a.is_hub_master ? ' <span class="pill p-green">主盘</span>' : ""}</td>
-    <td class="mono">${esc(a.email)}<div class="hint">${esc(a.preferred_browser || a.source_browser)} ${a.authuser_slot == null ? "" : " · #" + a.authuser_slot}</div></td>
-    <td>${a.tier_verified_at || a.nlm_auth_status==="ok" ? tierPill(a.tier):'<span class="pill p-gray">待核验</span>'}</td>
-    <td class="num mono">${a.tier_verified_at || a.nlm_auth_status==="ok"?[a.notebook_limit??"—",a.source_limit??"—"].join(" / "):"—"}</td>
-    <td>${authPill(a.nlm_auth_status)}<div class="hint">${a.has_lsid?"LSID 已检测":"未检测 LSID"}</div></td>
-    <td>${authPill(a.oauth_status_live || a.official_oauth_status)}</td>
-    <td>${daysLeftBadge(a.expire_date)}</td>
-    <td class="mono">${a.cdp_port || "—"}</td>
-    <td style="max-width:180px">${esc(a.note)}</td>
-    <td class="ops">
-      <button class="link" onclick="FleetUI.account(${a.id})">用量与授权</button>
+  const table=$("#ledgerBody");
+  const expanded=new Set(Array.from(table.querySelectorAll("details[open]"),n=>n.closest("[data-acct]")?.dataset.acct));
+  const html=STATE.accounts.map(a => `<tr data-acct="${a.id}">
+    <td class="ledger-person"><strong>${esc(a.alias)}</strong> ${a.is_hub_master?'<span class="pill p-green">主盘</span>':""}
+      <span>${esc(a.email)}</span><small>${esc(a.preferred_browser||a.source_browser)} ${a.authuser_slot==null?"":" · #"+a.authuser_slot}</small></td>
+    <td data-tier>${FleetChannels.level(a)}</td>
+    <td class="ch-cell" data-cell="ch1">${FleetChannels.badges(a,"ch1")}</td>
+    <td class="ch-cell" data-cell="ch2">${FleetChannels.badges(a,"ch2")}</td>
+    <td class="ch-meta"><details${expanded.has(String(a.id))?" open":""}><summary>账号详情</summary>
+      <p>上限（本 / 源）　${a.tier_verified_at||a.nlm_auth_status==="ok"?[a.notebook_limit??"—",a.source_limit??"—"].join(" / "):"待本机核验"}</p>
+      <p>到期提醒　${daysLeftBadge(a.expire_date)}</p>
+      <p>CDP 端口　${a.cdp_port||"—"}</p><p>${esc(a.note||"无备注")}</p></details></td>
+    <td class="ch-ops">
+      <button class="link" onclick="FleetUI.account(${a.id})">用量与授权</button><br>
       <button class="link" onclick="openAccountModal(${a.id})">编辑</button>
       <button class="link danger" onclick="deleteAccount(${a.id})">删除</button>
     </td>
-  </tr>`).join("");
-
-  if(!STATE.accounts.length)$("#ledgerBody").innerHTML='<tr><td colspan="10" class="empty">尚未登记账号。可连接浏览器，或导入本机授权配置。</td></tr>';
+  </tr>`).join("") || '<tr><td colspan="6" class="empty">尚未登记账号。可连接浏览器，或导入本机授权配置。</td></tr>';
+  if(table._accountsView!==html){table.innerHTML=html;table._accountsView=html;}
+  FleetChannels.paint();
 }
 
 async function pollOne(id){
@@ -186,21 +188,69 @@ async function pollAll(){
   catch(e){ toast(e.message, true); }
 }
 function openCh2LoginModal(id){
-  const a = STATE.accounts.find(x => x.id === id) || { id, alias: "账号#" + id, email: "", cdp_port: 9222 };
-  showModal(`<h3>授权 NotebookLM · ${esc(a.alias)}</h3>
-    <p>请在专属窗口中登录 ${esc(a.email)}。首次授权后，可在此复测配额。</p>
-    <div class="toolbar bridge-tools">
-      <button class="btn primary" onclick="launchCh2Browser(${a.id}, 'edge')">专属 Edge 登录</button>
-      <button class="btn" onclick="launchCh2Browser(${a.id}, 'chrome')">专属 Chrome 登录</button>
-      <button class="btn" onclick="pollOne(${a.id})">复测配额</button>
-    </div>
-    <div id="ch2ManualCmdBox" style="display:none"></div>
-    <div class="hint mono" id="ch2LoginStatus" style="margin-bottom:8px"></div>
-
+  const a=STATE.accounts.find(row=>row.id===id);
+  if(!a?.enabled)return;
+  showModal(`<div class="desktop-login">
+    <h3>CH2 · 独立登录</h3>
+    <p>请本人登录 <b class="mono">${esc(a.email)}</b>。每个账号使用单独的 D 盘配置。</p>
+    <p class="hint">登录仅在 Google 浏览器窗口中完成。不会复制日常浏览器的会话，CH1 授权保持独立。</p>
+    <div class="ch-row"><button id="loginEdgeNow" class="btn primary">使用 Edge 登录</button>
+      <button id="loginChromeNow" class="btn">使用 Chrome 登录</button></div>
+    <p class="pref-note" role="status" id="loginProgress">正在核对本机登录状态…</p>
     <div class="modal-actions">
-      <button class="btn" onclick="closeModal()">关闭</button>
-    </div>`);
+      <button class="btn" id="finishLogin">关闭</button>
+      <button class="btn" id="recheckCh2">复测桌面额度</button>
+      <button class="btn primary" id="nextCh2" hidden>下一个账号</button>
+    </div>
+  </div>`);
+  const box=$("#loginProgress"), buttons=[$("#loginEdgeNow"),$("#loginChromeNow")];
+  const endpoint=`/api/accounts/${id}/desktop-login`;
+  const setBusy=value=>{for(const button of buttons)button.disabled=value;};
+  const announce=(text,bad=false)=>{box.textContent=text;box.classList.toggle("is-error",bad);};
+  let current=0;
+  async function update(method="GET",browser="edge"){
+    if(!box.isConnected)return;
+    const token=++current;
+    clearTimeout(window._ch2PollTimer);
+    setBusy(true);
+    if(method==="POST")announce("正在打开 D 盘独立登录窗口…");
+    try{
+      const r=await api(endpoint,method==="POST"?{method,body:JSON.stringify({browser})}:{});
+      if(!box.isConnected||token!==current)return;
+      const pending=r.state==="waiting"||r.state==="checking";
+      announce(r.message,r.state==="error");
+      setBusy(pending);
+      $("#recheckCh2").disabled=pending;
+      if(pending){
+        window._ch2PollTimer=setTimeout(()=>update(),3500);
+      }else if(r.state==="ready"){
+        await refreshAll();
+        if(!box.isConnected)return;
+        const next=STATE.accounts.some(b=>b.enabled&&b.id!==id&&b.nlm_auth_status!=="ok");
+        $("#nextCh2").hidden=!next;
+        $("#nextCh2").onclick=()=>{closeModal();FleetChannels.next("ch2");};
+      }
+    }catch(e){
+      if(!box.isConnected||token!==current)return;
+      setBusy(false);announce("登录检查失败，"+e.message,true);
+    }
+  }
+  buttons[0].onclick=()=>update("POST","edge");
+  buttons[1].onclick=()=>update("POST","chrome");
+  $("#finishLogin").onclick=()=>closeModal();
+  $("#recheckCh2").onclick=async()=>{
+    const button=$("#recheckCh2");
+    button.disabled=true;announce("正在复测本机账号…");
+    try {
+      const r=await api(`/api/accounts/${id}/poll-quota`,{method:"POST"});
+      if(box.isConnected)announce(r.nlm_auth_status==="ok"?"本机账号与额度核验通过。":"请先在 D 盘独立窗口中登录此账号。",r.nlm_auth_status!=="ok");
+      await refreshAll();
+    }catch(e){if(box.isConnected)announce(e.message,true);}
+    finally{button.disabled=false;}
+  };
+  void update();
 }
+
 function _renderCh2FallbackBox(r, label){
   const box = $("#ch2ManualCmdBox");
   if(!box) return;
@@ -414,11 +464,11 @@ function oauthOfficial(id){
   showModal(`<h3>🔑 官方 Gemini Notebook API OAuth 授权 · ${esc(acct.alias)}</h3>
     <div class="hint" style="margin-bottom:8px">
       ${win ? "已在浏览器新标签页打开 Google 授权页，" : "浏览器未直接打开新标签页，请点击下方按钮打开：" }
-      请使用账号 <b class="mono">${esc(acct.email || "")}</b> 点击同意授权（每次点击都会自动刷新 30 分钟本地回调端口，永不过期）。
+      请使用账号 <b class="mono">${esc(acct.email || "")}</b> 完成同意流程。每次打开链接会创建一个新的本机回调，30 分钟内有效。Google 测试应用的 Notebook 授权可能需要在 7 天后重新确认。
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
       <a class="btn primary" href="${esc(redirectUrl)}" target="_blank" rel="noopener">🔗 ${win ? "重新打开" : "打开"} Google 授权页</a>
-      <button class="btn" onclick="copyOauthLink()">📋 复制永久授权入口</button>
+      <button class="btn" onclick="copyOauthLink()">📋 复制本机授权入口</button>
     </div>
     <div class="hint mono" id="oauthWaitMsg" style="margin-top:8px">⏳ 正在等待浏览器完成 Google 授权回调（每 2 秒自动检测）…</div>
     <div class="modal-actions">
@@ -450,7 +500,7 @@ async function copyOauthLink(){
   if(!window._lastOauthUrl) return;
   try{
     await navigator.clipboard.writeText(window._lastOauthUrl);
-    toast("已复制永久授权链接，直接粘贴到浏览器打开即可");
+    toast("已复制本机授权入口，请在同一台电脑上打开");
   }catch(e){ toast("复制失败，请直接点击绿色授权按钮", true); }
 }
 async function openChrome(id){

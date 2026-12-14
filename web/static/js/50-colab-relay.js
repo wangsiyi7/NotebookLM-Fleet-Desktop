@@ -729,7 +729,8 @@ const initialPanel=new URLSearchParams(location.search).get("tab");
 switchTab([...document.querySelectorAll(".tab[data-panel]")].some(b=>b.dataset.panel===initialPanel)?initialPanel:"panelDash");
 loadSystemInfo();
 refreshAll();
-setInterval(()=>{if(!document.hidden)refreshAll();},25000);
+// 研究视图只刷新自己的目录，避免后台全量读取挤占问答与输入。
+setInterval(()=>{if(!document.hidden&&document.documentElement.dataset.section!=="panelKnowledge")refreshAll();},25000);
 
 // 从安装器或便携版引导入口进入。刷新后不重复弹出。
 if(new URLSearchParams(location.search).get("connect")==="1"){

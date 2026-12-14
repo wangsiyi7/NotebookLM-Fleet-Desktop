@@ -1,25 +1,25 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-    校验并解压 NotebookLM Fleet Desktop v1.0.0 便携版。默认不启动、不覆盖旧目录。
+    校验并解压 NotebookLM Fleet Desktop v1.1.0 便携版。默认不启动、不覆盖旧目录。
 .EXAMPLE
     .\install_portable.ps1 -Launch
 .EXAMPLE
-    .\install_portable.ps1 -Archive 'D:\downloads\NotebookLM-Fleet-v1.0.0-portable-win64.zip' -Destination 'D:\tools\Fleet-1.0.0'
+    .\install_portable.ps1 -Archive 'D:\downloads\NotebookLM-Fleet-v1.1.0-portable-win64.zip' -Destination 'D:\tools\Fleet-1.1.0'
 #>
 [CmdletBinding()]
 param(
-    [string]$Destination = 'D:\vibecoding\NotebookLM-Fleet\portable\v1.0.0',
+    [string]$Destination = 'D:\vibecoding\NotebookLM-Fleet\portable\v1.1.0',
     [string]$Archive,
     [switch]$Launch
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
-$Version = '1.0.0'
+$Version = '1.1.0'
 $Repository = 'wangsiyi7/NotebookLM-Fleet-Desktop'
 $ArchiveName = "NotebookLM-Fleet-v$Version-portable-win64.zip"
-$ExpectedZip = '76d723d808ce477dab663ab9c3b095ccb54baee46c69721c426068c7ff5e42fe'
-$ExpectedExe = '0b5a863e336bfc13545c065c36176d61494ee31ea033766d3133fe7401c4861a'
+$ExpectedZip = '31519ff9bdc356ca0c837e7ca86e97bd29fb29f3ef504dbd6201f9d91c026b67'
+$ExpectedExe = '968fff89af50b49db4b1e7b27cacced8f75b518161afe4b859a867387dd06820'
 $FolderName = "NotebookLM-Fleet-v$Version-win64"
 
 function Resolve-FleetLocalPath([string]$Path) {

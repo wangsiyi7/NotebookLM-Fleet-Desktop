@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "NotebookLM Fleet · 账号同步",
-  "version": "2.0.0",
-  "description": "自动识别当前浏览器已登录的 NotebookLM 账号，并将邮箱和账号槽位同步到本机 Fleet。可随时暂停，不导出登录凭证。",
+  "version": "2.1.0",
+  "description": "识别当前浏览器的 Notebook 账号及槽位，定期同步到本机桌面端。可直接打开对应账号，登录凭证保留在浏览器中。",
   "permissions": [
     "alarms",
     "storage"

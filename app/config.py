@@ -19,11 +19,9 @@ from .core.win_runtime import (
 PROJECT_ROOT = get_bundle_root()
 APP_HOME = get_app_home()
 
-# Default Google Cloud Desktop OAuth public identifiers (client_secret is always supplied manually).
-DEFAULT_OAUTH_CLIENT_ID = (
-    "245177502250-itpi2flnp5cne3e0tplojj4tei7te6pg.apps.googleusercontent.com"
-)
-DEFAULT_OAUTH_PROJECT_ID = "case-1-484403"
+# 每个安装实例使用自己的 Cloud 项目，已有台账和本机客户端配置优先。
+DEFAULT_OAUTH_CLIENT_ID = ""
+DEFAULT_OAUTH_PROJECT_ID = ""
 
 
 def _resolve_env_file() -> str:

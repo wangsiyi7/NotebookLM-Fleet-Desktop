@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light; --bg:#f7f7f2; --card:#fff; --subtle:#f5f8f6; --ink:#192c2b; --muted:#576b68;
+  --line:#dfe5e1; --control:#c9d4ce; --accent:#076451; --accent-soft:#e1f3ea; --btn-text:#fff;
+  --amber:#94520b; --red:#aa3826; --track:#e6ece9;
+}
+:root[data-theme="obsidian"] {
+  color-scheme:dark; --bg:#121a1e; --card:#182328; --subtle:#202f32; --ink:#e8f1ef; --muted:#a6b8b7;
+  --line:#324247; --control:#465a5d; --accent:#7ce0c6; --accent-soft:#1c403b; --btn-text:#0e302a;
+  --amber:#f0b36f; --red:#ff9484; --track:#303f43;
+}
+* {box-sizing:border-box}
+body {margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 "Segoe UI Variable","Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif}
+main,.line {width:min(1330px,93%);margin:auto}
+.mast {background:var(--card);border-bottom:1px solid var(--line)}
+.line {display:flex;align-items:center;gap:10px;height:68px}
+.line span {font-size:17px;font-weight:620;letter-spacing:-.4px}
+.line b,.line svg {color:var(--accent)}
+#scope,.lead {font-size:14px;color:var(--muted);font-weight:400}
+.sep {height:18px;width:1px;background:var(--line);margin:0 8px}
+#appearance {margin-left:auto;padding:7px 13px;border-radius:8px;color:var(--ink);font:inherit;border:1px solid var(--control);background:var(--card);cursor:pointer}
+#appearance:hover {background:var(--subtle)}
+main {padding:28px 0 48px}
+h1 {font-size:28px;line-height:1.35;letter-spacing:-.6px;margin:0}
+.lead {margin:5px 0 20px}
+@media(max-width:590px){.line{height:56px}.line span{font-size:15px}#scope,.sep{display:none}main{padding-top:18px}h1{font-size:23px}.lead{font-size:13px}.line svg{width:30px}#appearance{font-size:12px}}

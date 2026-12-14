@@ -254,3 +254,33 @@ CREATE TABLE IF NOT EXISTS browser_bridges (
     detected_count INTEGER NOT NULL,
     PRIMARY KEY (browser_kind, instance_id)
 );
+
+-- Browser observations are separate from API authorizations and dispatchable quotas.
+CREATE TABLE IF NOT EXISTS browser_usage_samples (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    browser_kind    TEXT NOT NULL CHECK (browser_kind IN ('edge','chrome')),
+    authuser        INTEGER NOT NULL CHECK (authuser BETWEEN 0 AND 15),
+    observed_at     TEXT NOT NULL,
+    ok              INTEGER NOT NULL CHECK (ok IN (0,1)),
+    five_used       REAL CHECK (five_used BETWEEN 0 AND 100),
+    weekly_used     REAL CHECK (weekly_used BETWEEN 0 AND 100),
+    five_reset      TEXT,
+    weekly_reset    TEXT,
+    reason          TEXT CHECK (reason IN ('signed_out','identity_mismatch','wrong_page',
+                         'unavailable','timeout','unsupported','ambiguous','browser_closed','scan_failed')),
+    CHECK ((ok=1 AND five_used IS NOT NULL AND weekly_used IS NOT NULL AND reason IS NULL)
+        OR (ok=0 AND five_used IS NULL AND weekly_used IS NULL AND five_reset IS NULL
+                  AND weekly_reset IS NULL AND reason IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS idx_browser_usage_account_id
+    ON browser_usage_samples(account_id, id DESC);
+
+-- A renamed account must not inherit the previous identity's browser readings.
+CREATE TRIGGER IF NOT EXISTS browser_usage_identity_change
+AFTER UPDATE OF email ON accounts
+WHEN lower(trim(OLD.email)) <> lower(trim(NEW.email))
+BEGIN
+    DELETE FROM browser_usage_samples WHERE account_id = OLD.id;
+END;

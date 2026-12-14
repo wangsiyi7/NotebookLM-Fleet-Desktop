@@ -492,20 +492,23 @@ def test_default_oauth_ids_and_manual_secret_assembly(lab_env: dict[str, Path]) 
         )
         assert bad.status_code == 400
 
-        # Assemble client_secret.json with prefilled default IDs + manual secret
+        # 新安装不能使用其他人的公共项目。
+        assert not DEFAULT_OAUTH_CLIENT_ID and not DEFAULT_OAUTH_PROJECT_ID
+        missing = client.post("/api/official/upload-client-secret", json={"client_secret": "dummy-test-value"})
+        assert missing.status_code == 400
         ok = client.post(
             "/api/official/upload-client-secret",
-            json={"client_secret": "dummy-test-value"},
+            json={"client_secret": "dummy-test-value", "client_id": "local-test-client", "project_id": "local-project"},
         )
         assert ok.status_code == 200
         body = ok.json()
         assert body["saved"] is True
-        assert body["project_id"] == DEFAULT_OAUTH_PROJECT_ID
+        assert body["project_id"] == "local-project"
 
         # Summary must never expose the raw secret
         st2 = client.get("/api/official/status").json()
         assert st2["client_secret_present"] is True
-        assert st2["client_secret_meta"]["client_id"] == DEFAULT_OAUTH_CLIENT_ID
+        assert st2["client_secret_meta"]["client_id"] == "local-test-client"
         assert st2["client_secret_meta"]["has_secret"] is True
         assert "dummy-test-value" not in json.dumps(st2)
 

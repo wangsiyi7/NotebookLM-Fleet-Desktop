@@ -17,6 +17,7 @@ async function refreshAll(){
     $("#connBadge").textContent = "本地服务已连接";
     $("#connBadge").className = "save ok";
     renderDashboard();
+    if(typeof FleetQuotaSource!=="undefined")void FleetUI.refreshQuotaView();
     if ($("#panelLedger").classList.contains("show")) loadBrowserDiscovery();
     renderTopics();
     renderTasks();
@@ -170,7 +171,7 @@ async function saveSecretFields(){
     if(secretEl) secretEl.value = "";
     if(r.project_id && !$("#labProjectId").value) $("#labProjectId").value = r.project_id;
     await Promise.all([loadOfficialStatus(), refreshAll()]);
-    toast(`client_secret.json 已按默认 ID + 人工密钥合成保存: ${r.client_id_preview}`);
+    toast(`client_secret.json 已按当前项目配置保存: ${r.client_id_preview}`);
   }catch(e){ toast(e.message, true); }
 }
 async function uploadSecretText(){

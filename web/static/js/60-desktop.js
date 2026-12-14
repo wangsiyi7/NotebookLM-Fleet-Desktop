@@ -4,6 +4,7 @@ const FleetUI = (() => {
   const main=document.body.classList.contains("fleet-shell");
   const doc=document.documentElement;
   const icons={
+    library:"M4 3h4v17H4zm6 0h4v17h-4zM16 5l3-1 3 15-3 1z",
     radar:"M12 2a10 10 0 1 0 10 10M12 6a6 6 0 1 0 6 6M12 12l8-8M11 12a1 1 0 1 0 2 0 1 1 0 1 0-2 0",
     users:"M15 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M12.5 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M16 3a4 4 0 0 1 0 8M18 14a5 5 0 0 1 4 5v2",
     book:"M6 3h12a2 2 0 0 1 2 2v16H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3M3 18a3 3 0 0 1 3-3h14M8 3v12M12 7h4",
@@ -39,6 +40,7 @@ const FleetUI = (() => {
   const pages={
     panelDash:["额度雷达","查看在线账号剩余额度与刷新时间","radar"],
     panelLedger:["账号与同步","核对授权状态，连接 Edge 和 Chrome","users"],
+    panelKnowledge:["知识工作台","选择多本资料，逐本核对原文和引用","library"],
     panelNotebooks:["笔记本与 Studio 工坊","浏览内容、共享笔记本与生成产物","book"],
     panelTasks:["调度队列与审计","跟踪本地任务、云端产物和额度差值","queue"],
     panelTools:["云盘与扩展工具","文件、云盘、开发工具与批量工作流","grid"],
@@ -103,12 +105,18 @@ const FleetUI = (() => {
       byId("toolsCatalog").innerHTML=Object.entries(tools).map(([key,[t,desc,icon]])=>`<button onclick="switchTab('${key}')"><i>${svg(icon)}</i><strong>${t}</strong><small>${desc}</small><span>${svg("arrow")}</span></button>`).join("");
     }
     if(id==="panelLedger")loadBrowserDiscovery();
+    if(id==="panelKnowledge"){
+      const params=new URLSearchParams(location.search);
+      const row=params.get("tab")==="panelKnowledge"?params.get("row"):null;
+      byId("fleetResearch").activate(row);
+    }
     if(id==="panelNotebooks")loadNotebooks();
     if(id==="panelBridge")loadBridge();
     if(id==="panelColab")loadColabModule();
     if(id==="panelDrive")loadDrive();
     if(id==="panelLab")loadOfficialStatus();
     const url=new URL(location.href);url.searchParams.set("tab",id);
+    url.searchParams.delete("row");
     history.replaceState(null,"",url);
     window.scrollTo({top:0,behavior:"instant"});
     byId("mainPane").scrollTop=0;
@@ -127,10 +135,36 @@ const FleetUI = (() => {
       const ok=report.results.filter(a=>a.nlm_auth_status==="ok"&&a.status!=="error").length;
       showMessage(report.count?`已更新 ${ok} 个账号，${report.count-ok} 个尚未核实。`:"尚未登记账号，请先连接浏览器或导入本机授权配置。",ok!==report.count);
     }catch(e){showMessage(e.message,true);}
-    finally{button.disabled=false;button.innerHTML=svg("refresh")+"全部测额";}
+    finally{button.disabled=false;button.innerHTML=svg("refresh")+(source?.port?"桌面测额":"全部测额");}
   }
   const pct=(n,d=1)=>n==null?"—":Number(n).toFixed(d)+"%";
   const healthy=x=>x.enabled&&x.nlm_auth_status==="ok";
+  const oldSource=main && typeof FleetQuotaSource!=="undefined" ? FleetQuotaSource : null;
+  const webUsage=main && typeof FleetWebUsage!=="undefined" ? FleetWebUsage : null;
+  let source=oldSource;
+  const browserMode=()=>!!webUsage?.enabled();
+  // Display projections only. The original account objects remain authoritative
+  // for authorization, task submission, quota checks and collaboration.
+  const reading=a=>source?.active?source.get(a):healthy(a)?a:null;
+  function renderQuotaView(){
+    if(!main||!STATE.dashboard?.kpis)return;
+    byId("radarOverview").innerHTML=canvas(STATE.dashboard.kpis)+schedule();
+    matrix();
+    const poll=byId("pollAllNow");
+    if(poll&&!poll.disabled)poll.innerHTML=svg("refresh")+(source?.port?"桌面测额":"全部测额");
+  }
+  function showWebSamples(){
+    source=browserMode()?webUsage:oldSource;
+    renderQuotaView();
+    if(typeof FleetChannels!=="undefined")FleetChannels.paint();
+    if(browserMode())webUsage.paint();
+  }
+  async function refreshQuotaView(){
+    if(!oldSource)return;
+    if(webUsage)await webUsage.refresh();
+    if(!browserMode())await oldSource.refresh();
+    showWebSamples();
+  }
   function slots(a){
     const values=(a.actions||[]).map(x=>x.remaining_deferred_artifact_generations).filter(Number.isInteger);
     const free=values.length?Math.max(0,Math.min(6,...values)):null;
@@ -140,7 +174,10 @@ const FleetUI = (() => {
     const seconds=(Date.parse(a.five_hour_resets_at)-Date.now())/1000;
     return Number.isFinite(seconds)&&seconds>0?seconds:null;
   }
-  const near=a=>healthy(a)&&remaining(a)!=null&&remaining(a)<3600&&a.five_hour_remaining_pct>0;
+  const near=a=>{
+    const row=reading(a);
+    return row && remaining(row)!=null && remaining(row)<3600 && row.five_hour_remaining_pct>0;
+  };
   const time=t=>new Date(t).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit",hour12:false});
   function countdown(sec){
     if(sec==null)return "待测额";
@@ -149,15 +186,17 @@ const FleetUI = (() => {
     return (mins>=60?Math.floor(mins/60)+" 小时 ":"")+mins%60+" 分钟";
   }
   function canvas(k){
-    const five=k.avg_five_hour_remaining_pct,week=k.avg_weekly_remaining_pct;
+    const shared=source?.summary();
+    const five=shared ? shared.five : k.avg_five_hour_remaining_pct;
+    const week=shared ? shared.week : k.avg_weekly_remaining_pct;
     const circle=(r,n,color)=>`<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--track)" stroke-width="12"/>
       <circle cx="100" cy="100" r="${r}" pathLength="100" fill="none" stroke="${color}" stroke-width="12" stroke-linecap="round" stroke-dasharray="${Math.max(0,Math.min(100,n||0))} 100" transform="rotate(-90 100 100)"/>`;
     const ticks=Array.from({length:60},(_,i)=>`<path transform="rotate(${i*6} 100 100)" stroke="currentColor" opacity="${i%5?".26":".65"}" d="M100 2v${i%5?3:5}"/>`).join("");
     return `<div class="fleet-block water">
-      <div class="block-head"><h2>可用额度</h2><small>已授权账号均值</small></div>
+      <div class="block-head"><h2>${browserMode()?"网页剩余额度":shared?(shared.desktop?"有效余量":"原服务额度"):"可用额度"}</h2><small>${browserMode()?"按网页已用量换算":shared?"仅有效读数均值":"已授权账号均值"}</small></div>
       <div class="water-inner"><div class="rings">
         <svg viewBox="0 0 200 200" role="img" aria-label="5 小时平均余量 ${pct(five)}，本周平均余量 ${pct(week)}">${ticks}${circle(84,five,"var(--accent)")}${circle(65,week,"var(--orchid)")}</svg>
-        <div class="ring-middle"><strong>${k.accounts_healthy}<small> / ${k.accounts_total}</small></strong><span>已授权</span></div>
+        <div class="ring-middle"><strong>${shared?shared.count:k.accounts_healthy}<small> / ${k.accounts_total}</small></strong><span>${shared?"有效快照":"已授权"}</span></div>
       </div><div class="ring-legend">
         <div><span><i></i>5 小时余量</span><b>${pct(five)}</b></div>
         <div><span><i></i>本周余量</span><b>${pct(week)}</b></div>
@@ -165,16 +204,18 @@ const FleetUI = (() => {
     </div>`;
   }
   function schedule(){
+    if(browserMode())return webUsage.panel();
     const soon=STATE.accounts.filter(near).length;
-    const events=STATE.accounts.filter(a=>healthy(a)&&remaining(a)!=null)
+    const events=STATE.accounts.filter(a=>reading(a)&&remaining(reading(a))!=null)
+      .map(a=>({alias:a.alias,five_hour_resets_at:reading(a).five_hour_resets_at,soon:near(a)}))
       .sort((a,b)=>remaining(a)-remaining(b));
     const list=events.map((a,i)=>{
       const pos=Math.max(1,Math.min(99,remaining(a)/180));
-      return `<div class="timeline-row ${near(a)?"soon":""}" title="${h(a.alias)} · ${countdown(remaining(a))}后刷新">
+      return `<div class="timeline-row ${a.soon?"soon":""}" title="${h(a.alias)} · ${countdown(remaining(a))}后刷新">
         <span>${h(a.alias)}</span><div class="time-line"><b style="left:${pos}%"></b></div>
         <time>${time(a.five_hour_resets_at)}</time></div>`;
     }).join("");
-    return `<div class="fleet-block timeline"><div class="block-head"><h2>刷新时间表</h2><small class="${soon?"amber-info":""}">${soon?soon+" 个账号将在 1 小时内刷新":"未来 5 小时"}</small></div>
+    return `<div class="fleet-block timeline"><div class="block-head"><h2>${source?.active?"额度刷新时间":"刷新时间表"}</h2><small class="${soon?"amber-info":""}">${soon?soon+" 个账号将在 1 小时内刷新":"未来 5 小时"}</small></div>
       ${list?`<div class="timeline-list">${list}</div><div class="time-scale"><span>现在</span><span>+1h</span><span>+2h</span><span>+3h</span><span>+4h</span><span>+5h</span></div>`:
         `<div class="timeline-empty">${svg("clock")}<span>暂无可确认的刷新时间</span><small>成功测额后，将按上游返回的时间排列。</small></div>`}
     </div>`;
@@ -185,42 +226,50 @@ const FleetUI = (() => {
   }
   function matrix(){
     const mode=byId("radarFilter").value;
-    const list=STATE.accounts.filter(a=>mode==="all"||(mode==="soon"?near(a):mode==="ok"?healthy(a):!healthy(a)));
+    const list=STATE.accounts.filter(a=>mode==="all"||(mode==="soon"?(browserMode()?!webUsage.get(a)?.active:near(a)):mode==="ok"?healthy(a):!healthy(a)));
     const total=STATE.accounts.length;
-    byId("onlineSummary").textContent=total?`共 ${total} 个账号，${STATE.accounts.filter(healthy).length} 个已授权`:"";
+    const shared=source?.active;
+    byId("onlineSummary").textContent=total?`共 ${total} 个账号 · 桌面 CH1 已授权 ${STATE.accounts.filter(x=>x.enabled && x.oauth_status_live==="ok").length} 个 · CH2 已登录 ${STATE.accounts.filter(healthy).length} 个${browserMode()?" · 网页用量只读":shared?" · 原服务额度只读":""}`:"";
     if(!total){
       byId("acctCards").innerHTML=`<div class="fleet-empty">${svg("users")}<h3>连接第一个账号</h3><p>导入本机已有的 NotebookLM 授权，或连接浏览器发现账号。</p>
         <div><button class="btn primary" onclick="importExistingProfiles(this)">导入本机授权配置</button><button class="btn" onclick="switchTab('panelLedger')">管理账号 ${svg("arrow")}</button></div></div>`;
       return;
     }
     const rows=list.map((a,i)=>{
-      const live=healthy(a);
+      const live=healthy(a),q=reading(a);
+      const tier=browserMode()?h(webUsage.statusLine(a)):shared?(q?.tier?(q.desktop?"桌面 · ":"原服务 · ")+h(q.tier.toUpperCase()):"未匹配额度"):
+        a.tier_verified_at||live?h(a.tier?.toUpperCase()):"等级待核验";
       const msg=!a.enabled?"已停用":live?a.quota_status==="error"?"测额失败":"已授权":a.nlm_auth_status==="expired"?"授权过期":"待授权";
       return `<tr><td><div class="person"><i class="avatar tone${a.id%5}">${h(Array.from(a.alias||a.email||"·").slice(0,1).join("").toUpperCase())}</i><div>
         <button class="plain-link" onclick="FleetUI.account(${a.id})" title="${h(a.email)}">${h(a.alias)}</button>
-        <small>${a.tier_verified_at||live?h(a.tier?.toUpperCase()):"等级待核验"}${a.is_hub_master?" · 主盘":""}</small></div></div></td>
+        <small>${tier}${a.is_hub_master?" · 主盘":""}</small></div></div></td>
         <td><span class="health ${live&&a.quota_status!=="error"?"ok":"warn"}">${msg}</span></td>
-        <td>${meter(live?a.five_hour_remaining_pct:null)}</td><td>${meter(live?a.weekly_remaining_pct:null)}</td>
-        <td><span class="${near(a)?"amber-info":""}">${live&&remaining(a)?countdown(remaining(a)):"—"}</span>${near(a)?"<small>即将刷新</small>":""}</td>
-        <td>${slots(live?a:{})}</td>
+        <td>${q?.historical?"<small>历史</small>":""}${meter(q?.five_hour_remaining_pct)}</td><td>${q?.historical?"<small>历史</small>":""}${meter(q?.weekly_remaining_pct)}</td>
+        <td><span class="${near(a)?"amber-info":""}">${browserMode()?h(q?.active?q.fiveReset||"未提供":q?.reason||"等待采样"):q&&remaining(q)?countdown(remaining(q)):"—"}</span>${near(a)?"<small>即将刷新</small>":""}</td>
+        <td>${shared?(Number.isFinite(q?.captured)?source.printDate(q.captured,q.historical):"—"):slots(live?a:{})}${q?.historical?`<small>${browserMode()?h(q.reason):q.desktop?"等候复测":q.expired?"原服务授权过期":"上次更新失败"}</small>`:""}</td>
         <td><button class="flat-icon" aria-label="管理 ${h(a.alias)}" title="查看用量与授权" onclick="FleetUI.account(${a.id})">${svg("right")}</button></td></tr>`;
     }).join("");
-    byId("acctCards").innerHTML=rows?`<div class="matrix-scroll"><table class="matrix"><thead><tr><th>账号</th><th>状态</th><th>5 小时余量</th><th>周余量</th><th>距刷新</th><th>可用槽位</th><th aria-label="查看账号"></th></tr></thead><tbody>${rows}</tbody></table></div>`:
+    byId("acctCards").innerHTML=rows?`<div class="matrix-scroll"><table class="matrix"><thead><tr><th>账号</th><th>${shared?"桌面 CH2":"状态"}</th><th>5 小时余量</th><th>周余量</th><th>${browserMode()?"网页重置":"距刷新"}</th><th>${browserMode()?"网页测量":shared?"测量时间":"可用槽位"}</th><th aria-label="查看账号"></th></tr></thead><tbody>${rows}</tbody></table></div>`:
       `<div class="fleet-empty compact">当前筛选条件下没有匹配的账号。<button class="btn sm" onclick="document.getElementById('radarFilter').value='all';FleetUI.matrix()">查看全部</button></div>`;
   }
   function account(id){
     const a=STATE.accounts.find(a=>a.id===id);if(!a)return;
+    const snapshot=source?.get(a);
+    const official=(a.oauth_status_live||a.official_oauth_status)==="ok";
+    const ref=browserMode()?webUsage.history(a):snapshot?.desktop?`<div class="quota-source"><div><strong>D 盘独立会话 · ${snapshot.historical?"历史":"桌面实测"}</strong><small>测量时间　${source.printDate(snapshot.captured,true)}</small></div></div>`:snapshot ? `<div class="quota-source"><div><strong>原服务 127.0.0.1:${source.port} · 只读</strong>
+      <small>${snapshot.historical?(snapshot.expired?"原服务授权过期，以下是历史额度。":"最近测额失败，以下是历史额度。"):""}测量时间　${source.printDate(snapshot.captured,true)}。以下额度来自原服务，当前桌面${healthy(a)?"已授权":"待授权"}。</small></div></div>` : "";
     const prices={1:"音频",2:"讲解视频",3:"电影级视频",5:"信息图",6:"幻灯片",7:"简报",9:"闪卡",10:"测验",11:"思维导图",27:"中篇漫画",28:"长篇漫画"};
     const costs=(a.actions||[]).filter(r=>prices[r.code]&&r.estimated_cost_percent!=null)
       .map(r=>`<div><span>${prices[r.code]}</span><b>${pct(r.estimated_cost_percent,2)}</b></div>`).join("");
     showModal(`<div class="account-inspect"><div class="block-head"><h2>${h(a.alias)}</h2>
         <button class="flat-icon" aria-label="关闭" onclick="closeModal()">×</button></div><p>${h(a.email)}　·　${h(a.tier_verified_at||healthy(a)?a.tier.toUpperCase():"等级待核验")}</p>
-      <div class="account-costs"><div><span>5 小时余量</span><b>${pct(a.five_hour_remaining_pct,2)}</b></div><div><span>周余量</span><b>${pct(a.weekly_remaining_pct,2)}</b></div></div>
+      ${ref}<div class="account-costs"><div><span>5 小时余量</span><b>${pct((snapshot||a).five_hour_remaining_pct,2)}</b></div><div><span>周余量</span><b>${pct((snapshot||a).weekly_remaining_pct,2)}</b></div></div>
       <h3>最新报价</h3><div class="account-costs">${costs||"<p>授权并测额后显示。</p>"}</div>
-      <p class="hint">测额时间　${h(a.quota_captured_at||"尚未测额")}<br>最近发现　${h(a.last_discovered_at||"无浏览器记录")}<br>最近会话同步　${h(a.last_cookie_sync_at||"无同步记录")}</p>
+      <p class="hint">桌面测额时间　${h(a.quota_captured_at||"尚未测额")}<br>最近发现　${h(a.last_discovered_at||"无浏览器记录")}<br>最近会话同步　${h(a.last_cookie_sync_at||"无同步记录")}</p>
       <div class="modal-actions"><button class="btn" onclick="closeModal();filterNotebooksByAccount(${id})">查看笔记本</button>
-      <button class="btn" onclick="oauthOfficial(${id})">官方 API 授权</button><button class="btn" onclick="openCh2LoginModal(${id})">授权 NotebookLM</button>
-      <button class="btn primary" onclick="closeModal();pollOne(${id})">重新测额</button></div></div>`);
+      ${official?`<button class="btn primary" onclick="FleetChannels.openPanel(STATE.accounts.find(x=>x.id===${id}),'ch1')">CH1 查看笔记本</button>`:""}
+      <button class="btn" onclick="oauthOfficial(${id})">${official?"重新授权 CH1":"官方 API 授权"}</button><button class="btn" onclick="openCh2LoginModal(${id})">CH2 独立登录</button>
+      <button class="btn primary" onclick="closeModal();pollOne(${id})">桌面重新测额</button></div></div>`);
   }
   const actionNames={cinematic_video:"电影级视频",video:"视频",audio:"音频",slide_deck:"幻灯片",report:"报告",study_guide:"学习指南",flashcards:"闪卡",quiz:"测验",data_table:"数据表",mind_map:"思维导图",infographic:"信息图",comic:"漫画",site:"交互站",chat:"对话",browser_site:"交互站",ingest_text:"添加文本",ingest_url:"添加链接",ingest_file:"添加文件",ingest_drive:"导入云盘",share_notebook:"共享笔记本"};
   const actionName=kind=>Object.hasOwn(actionNames,kind)?actionNames[kind]:kind;
@@ -376,6 +425,7 @@ const FleetUI = (() => {
     const button=byId("partialRefresh");if(button.disabled)return;
     button.disabled=true;
     try{
+      if(current==="panelKnowledge"){await byId("fleetResearch").refresh();return;}
       await refreshAll();
       const fn={panelLedger:loadBrowserDiscovery,panelNotebooks:loadNotebooks,panelTasks:loadTasks,
         panelDrive:loadDrive,panelWorkspace:loadWorkspaceTree,panelBridge:loadBridge,panelColab:loadColabModule,
@@ -396,8 +446,11 @@ const FleetUI = (() => {
     }catch(e){showMessage(e.message,true);throw e;}
     finally{button.disabled=false;}
   }
+  document.addEventListener("fleet-navigate",e=>{
+    if(main&&e.target===byId("fleetResearch")&&["panelTasks","panelLedger"].includes(e.detail?.tab))go(e.detail.tab);
+  });
   document.addEventListener("keydown",e=>{
-    if(e.isComposing)return;
+    if(e.isComposing||byId("fleetResearch")?.shadowRoot?.querySelector("dialog[open]"))return;
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();command();return;}
     if(e.key==="F5"){e.preventDefault();if(!document.querySelector("dialog[open]"))partialRefresh();return;}
     if((e.ctrlKey||e.metaKey)&&e.key===","){
@@ -433,6 +486,9 @@ const FleetUI = (() => {
     };
     addEventListener("resize",resizeNav);resizeNav();
     byId("partialRefresh").onclick=partialRefresh;
+    byId("readQuotaSource").onclick=refreshQuotaView;
+    webUsage?.bind();
+    if(typeof FleetChannels!=="undefined")FleetChannels.bind();
     byId("radarFilter").onchange=matrix;
     setInterval(()=>{
       if(current==="panelDash"&&STATE.dashboard&&!document.hidden&&!document.querySelector("dialog[open]")){
@@ -445,5 +501,5 @@ const FleetUI = (() => {
     loadAppearance();
     document.addEventListener("visibilitychange",()=>{if(!document.hidden)loadAppearance();});
   }
-  return {actionName,navigate,draw,drawQueue,account,matrix,poll,audit,saveAudit,partialRefresh,command,applyAppearance,showMessage,svg,h};
+  return {actionName,navigate,draw,drawQueue,refreshQuotaView,showWebSamples,account,matrix,poll,audit,saveAudit,partialRefresh,command,applyAppearance,showMessage,svg,h};
 })();

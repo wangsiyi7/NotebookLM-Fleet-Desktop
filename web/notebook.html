@@ -158,6 +158,7 @@ body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei
     </div>
     <div class="actions">
       <button class="btn" id="openCommand" title="搜索与操作 (Ctrl+K)"><span data-icon="search"></span>搜索</button>
+      <button class="btn" onclick="location.assign('/?tab=panelKnowledge&amp;row='+NB_ID)">加入知识工作台</button>
       <button class="btn primary" onclick="openCollaboration(NB_ID)">借额度生成</button>
       <button class="btn" onclick="openCollaboration(NB_ID,true)">原生 Studio</button>
       <button class="btn" id="btnRefreshNb" onclick="refreshNow()">同步此本</button>
@@ -498,7 +499,7 @@ function localStamp(value){
 const artifactStatus={completed:"已完成",failed:"失败",pending:"排队中",generating:"生成中",in_progress:"生成中",processing:"处理中",unknown:"待确认"};
 const genNames={audio:"音频播客",report:"简报",slide_deck:"幻灯片",cinematic_video:"电影级视频"};
 function availableGenerators(nb){
-  const canGenerate=nb.role!=="viewer"&&nb.nlm_auth_status==="ok";
+  const canGenerate=!["unknown","viewer"].includes(nb.role)&&nb.nlm_auth_status==="ok";
   const allowCine=canGenerate&&nb.account_tier==="ultra";
   for(const choice of document.querySelectorAll('input[name="nbGenAct"]')){
     choice.disabled=choice.value==="cinematic_video"?!allowCine:!canGenerate;
@@ -527,7 +528,7 @@ function initGenCheckGrid(){
     ["audio","音频播客"],["video","视频概览"],["cinematic_video","电影级视频"],
     ["slide_deck","幻灯片"],["quiz","测验题"],["flashcards","闪卡"],
     ["infographic","信息图"],["mind_map","思维导图"],["report","简报文档"],
-    ["study_guide","学习指南"],["data_table","对比表"],["chat","对话汇总"]
+    ["study_guide","学习指南"],["chat","对话汇总"]
   ];
   $("#genCheckGrid").innerHTML = kinds.map(([v, lbl]) =>
     `<label class="check-item"><input type="checkbox" name="nbGenAct" value="${v}" onchange="onGenActChange()"><span>${lbl}</span></label>`
@@ -599,7 +600,7 @@ function renderAll(){
 
   const roleBadge = nb.is_master
     ? '<span class="pill p-green">持有人</span>'
-    : `<span class="pill p-blue">${esc(({owner:"持有人",viewer:"查看者",editor:"编辑者"})[nb.role]||"共享协作者")}</span>`;
+    : `<span class="pill p-blue">${esc(({unknown:"角色待核验",owner:"持有人",viewer:"查看者",editor:"编辑者"})[nb.role]||"共享协作者")}</span>`;
   const authBadge = nb.nlm_auth_status === "ok"
     ? '<span class="pill p-green">NotebookLM 已授权</span>'
     : '<span class="pill p-red">NotebookLM 待授权</span>';

@@ -234,6 +234,7 @@ async def reveal_path(body: RevealPathRequest) -> dict[str, Any]:
 class ActivateDesktop(BaseModel):
     pid: int = Field(gt=0, strict=True)
     setup_browser: StrictBool = False
+    knowledge: StrictBool = False
 
 
 @router.post("/activate")
@@ -243,7 +244,8 @@ async def activate_desktop(request: Request, body: ActivateDesktop) -> dict[str,
     if (body.pid != os.getpid() or not getattr(ctrl, "main_window", None)
             or getattr(ctrl, "shutdown_requested", False)):
         raise HTTPException(409, "桌面实例不可用")
-    path = "/?tab=panelLedger&connect=1" if body.setup_browser else None
+    path = ("/?tab=panelLedger&connect=1" if body.setup_browser else
+            "/?tab=panelKnowledge" if body.knowledge else None)
     await asyncio.to_thread(ctrl.show_main_window, path)
     return {"activated": True}
 

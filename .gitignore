@@ -42,3 +42,5 @@ Thumbs.db
 # Generated binary whitepaper exports (published via GitHub Releases; rebuild via build_exports.py)
 docs/sharing_archive_v1/*.pdf
 docs/sharing_archive_v1/*.docx
+.runtime/
+*.egg-info/

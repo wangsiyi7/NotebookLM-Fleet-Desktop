@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -47,6 +48,36 @@ def environment(work: Path) -> dict[str, str]:
                NOTEBOOKLM_HOME=str(below(work, "sdk")),
                COLAB_RELAY_CONFIG_PATH=str(below(work, "relay.json")))
     return env
+
+
+def acceptance_environment(work: Path, folder: Path, data: Path, env: dict[str, str]) -> dict[str, str]:
+    """验收器使用独立标记和数据目录。第二次启动需继承相同标记才能唤回测试实例。"""
+    exe = below(folder, bundle.EXE)
+    require(work == d_path(work) and data == d_path(data) and data != work
+            and data.is_relative_to(work) and exe.is_relative_to(work) and exe.is_file()
+            and not data.exists() and env.get("FLEET_DISABLE_WORKERS") == "1"
+            and not env.get("FLEET_DB_PATH"), "验收程序和数据必须独立")
+    nonce = uuid.uuid4().hex
+    marker = below(work, f"accept-{nonce}.json")
+    with marker.open("x", encoding="utf-8") as stream:
+        json.dump({"parent": os.getpid(), "exe": str(exe), "data": str(data), "version": VERSION}, stream)
+    return {**env, "FLEET_ACCEPTANCE_ROOT": str(work), "FLEET_ACCEPTANCE_ID": nonce,
+            "NOTEBOOKLM_HOME": str(below(data, "notebooklm"))}
+
+
+def require_extension_ports(own: int | None = None) -> None:
+    """扩展会扫描整个范围，不能让测试浏览器自动配对日常客户端。"""
+    for port in range(8765, 8776):
+        if port == own:
+            continue
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            try:
+                if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    probe.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                probe.bind(("127.0.0.1", port))
+            except OSError as exc:
+                raise RuntimeError("扩展验收需要独立的 8765 至 8775 端口范围。"
+                                   "保留现有服务，可去掉 --extensions 先验收桌面。") from exc
 
 
 def inventory(folder: Path) -> dict[str, str]:
@@ -105,7 +136,7 @@ def unpack(release: Path, payload: Path, work: Path, env: dict[str, str]) -> tup
 class Desktop:
     """仅操作本次启动的进程及其窗口，避免向其他客户端发送操作。"""
 
-    def __init__(self, folder: Path, work: Path, env: dict[str, str], *, portable: bool):
+    def __init__(self, folder: Path, work: Path, env: dict[str, str], *, portable: bool, extensions=False):
         args = [str(below(folder, bundle.EXE))]
         self.folder = folder
         self.url = ""
@@ -114,10 +145,14 @@ class Desktop:
         if not portable:
             env = {**env, "FLEET_DATA_DIR": str(self.data)}
             args += ["--setup-browser"]
+        else:
+            args += ["--knowledge"]
+        if not extensions:
+            args += ["--port", "0"]
         self.port_file = below(self.data, "runtime_port.json")
         self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        self.env = env
-        self.proc = subprocess.Popen(args, cwd=folder, env=env, creationflags=CREATE_HIDDEN)
+        self.env = acceptance_environment(work, folder, self.data, env)
+        self.proc = subprocess.Popen(args, cwd=folder, env=self.env, creationflags=CREATE_HIDDEN)
         report(f"已启动 {folder.name}，进程号 {self.proc.pid}")
 
     def wait(self, test, label: str, timeout: int = 200):
@@ -169,7 +204,8 @@ class Desktop:
                 and state["url"] == self.url + "/", "当前服务与验收进程不符")
         req = urllib.request.Request(self.url + "/api/" + path, method=method,
                                      data=None if payload is None else json.dumps(payload).encode("utf-8"),
-                                     headers={"Origin": self.url, "Content-Type": "application/json"})
+                                     headers={"Origin": self.url, "Content-Type": "application/json",
+                                              "X-Fleet-Workspace": "1"})
         with self.opener.open(req, timeout=420) as response:
             require(response.status == 200 and response.geturl() == req.full_url, f"{path} 返回异常")
             return json.load(response)
@@ -179,6 +215,18 @@ class Desktop:
         self.api("settings", "PUT", {"updates": updates})
         settings = self.api("settings")["settings"]
         require(all(settings[k] == v for k, v in updates.items()), "关闭设置回读失败")
+
+    def knowledge(self):
+        for path, mime in (("/knowledge", "text/html"), ("/knowledge-ui/workspace.js", "javascript")):
+            req = urllib.request.Request(self.url + path, headers={"Origin": self.url})
+            with self.opener.open(req, timeout=60) as response:
+                require(response.status == 200 and response.geturl() == req.full_url
+                        and mime in response.headers.get("Content-Type", "") and response.read(1),
+                        f"知识工作区资源异常 {path}")
+        summary = self.api("knowledge/v1/library.summary", "POST", {})
+        require(summary == {"accounts": 0, "notebooks": 0, "documents": 0, "collections": 0},
+                "知识工作区不是空白台账")
+        report("知识工作区页面、脚本和真实空台账均已核对")
 
     def local_data(self):
         require(self.api("system/diagnostics")["colab_relay_mounted"], "Colab Cloud Relay 路由未挂载")
@@ -240,6 +288,7 @@ class Desktop:
             chromium = d_path(Path(pw.chromium.executable_path))
             for browser, exe in (("edge", info["browsers"]["edge"]), ("chrome", chromium)):
                 require(bool(exe) and Path(exe).is_file(), f"未安装 {browser} 测试浏览器")
+                require_extension_ports(int(self.url.rsplit(":", 1)[-1]))
                 report(f"正在使用 {browser} 的空白测试配置")
                 profile = below(work, f"独立浏览器 {browser}")
                 require(not profile.exists(), "临时配置目录已被占用")
@@ -261,7 +310,7 @@ class Desktop:
                     page.goto(worker.url.rsplit("/", 1)[0] + "/popup.html?autosync=1",
                               wait_until="domcontentloaded", timeout=150_000)
                     page.locator("#statusBox").filter(has_text="已连接。").wait_for(timeout=360_000)
-                    require(page.locator("#endpoint").inner_text() == self.url, "扩展连接了其他服务")
+                    require(page.locator("#endpoint").inner_text() == f"桌面客户端 · {self.url}", "扩展连接了其他服务")
                     status = self.api(endpoint)["browsers"]
                     require(any(b["browser_kind"] == browser and b["connected"] for b in status),
                             "本机服务没有对应的握手记录")
@@ -277,7 +326,8 @@ class Desktop:
         import win32gui
 
         state = self.wait(lambda: json.loads(self.port_file.read_text("utf-8")), "端口文件", 480)
-        require(state["pid"] == self.proc.pid and 8765 <= state["port"] <= 8775, "端口文件有误")
+        require(state["pid"] == self.proc.pid and 1 <= state["port"] <= 65535, "端口文件有误")
+        require((8765 <= state["port"] <= 8775) == extensions, "桌面验收端口未按预期隔离")
         self.url = "http://127.0.0.1:" + str(state["port"])
         require(self.api("health") == {"service": "notebooklm-fleet", "status": "ok"}, "健康检查失败")
         main = self.wait(lambda: self.named(f"NotebookLM-Fleet v{VERSION}"), "桌面主窗", 360)
@@ -290,6 +340,7 @@ class Desktop:
         require(self.api("dashboard")["kpis"]["accounts_total"] == 0, "初始账号应为空")
         self.wait(lambda: any(below(self.data, "webview_cache").iterdir()), "主窗缓存")
         report(f"{self.url} 已启动 Windows {info['arch']} 桌面版 v{VERSION}，已确认独立台账")
+        self.knowledge()
         self.local_data()
         if webview:
             self.webview()
@@ -304,10 +355,11 @@ class Desktop:
         report("托盘隐藏、后台健康检查和托盘恢复通过")
         self.post(main)
         self.wait(lambda: not win32gui.IsWindowVisible(main), "再次隐藏")
-        subprocess.run([str(below(self.folder, bundle.EXE))], cwd=self.folder, env=self.env,
+        subprocess.run([str(below(self.folder, bundle.EXE)), "--knowledge"], cwd=self.folder, env=self.env,
                        timeout=180, check=True, creationflags=CREATE_HIDDEN)
         self.wait(lambda: win32gui.IsWindowVisible(main), "单实例唤回")
-        require(self.api("health")["status"] == "ok", "重复启动后原实例不可用")
+        require(self.api("health")["status"] == "ok" and self.named(f"NotebookLM-Fleet v{VERSION}") == main
+                and json.loads(self.port_file.read_text("utf-8")) == state, "重复启动后未保留原进程、窗口和端口")
         report("重复启动已唤回原窗口，服务进程保持不变")
         if extensions:
             self.extensions(info, work)
@@ -356,21 +408,15 @@ def main():
     if args.extensions:
         require("PLAYWRIGHT_BROWSERS_PATH" in os.environ, "请设置 D 盘的 PLAYWRIGHT_BROWSERS_PATH")
         d_path(Path(os.environ["PLAYWRIGHT_BROWSERS_PATH"]))
-    if args.desktop:
-        import win32event
-        import win32api
-        import winerror
-        handle = win32event.CreateMutex(None, False, r"Local\NotebookLMFleetDesktopMutex")
-        busy = win32api.GetLastError() == winerror.ERROR_ALREADY_EXISTS
-        handle.Close()
-        require(not busy, "已有 Fleet 桌面实例，未启动验收程序")
+        require_extension_ports()
     work.mkdir(parents=True)
     report(f"本次验收目录为 {work}")
     env = environment(work)
     portable, installed = unpack(release, payload, work, env)
     if args.desktop:
         for app in (portable, installed):
-            client = Desktop(app, work, env, portable=(app == portable))
+            client = Desktop(app, work, env, portable=(app == portable),
+                             extensions=args.extensions and app == portable)
             try:
                 client.exercise(work, args.webview, args.extensions and app == portable)
             finally:

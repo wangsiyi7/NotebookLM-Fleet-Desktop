@@ -24,6 +24,7 @@
     <nav>
       <button class="tab active" data-panel="panelDash" title="额度雷达"><span data-icon="radar"></span><span>额度雷达</span></button>
       <button class="tab" data-panel="panelLedger" title="账号与同步"><span data-icon="users"></span><span>账号与同步</span><small id="navAccts"></small></button>
+      <button class="tab" data-panel="panelKnowledge" title="知识工作台"><span data-icon="library"></span><span>知识工作台</span></button>
       <button class="tab" data-panel="panelNotebooks" title="笔记本与 Studio 工坊"><span data-icon="book"></span><span>笔记本与 Studio</span><small id="tabNbCount"></small></button>
       <button class="tab" data-panel="panelTasks" title="调度队列与审计"><span data-icon="queue"></span><span>队列与审计</span><small id="navTasks"></small></button>
       <button class="tab" data-panel="panelTools" title="云盘与扩展工具"><span data-icon="grid"></span><span>云盘与工具</span></button>
@@ -63,6 +64,15 @@
       <button class="tab" data-panel="panelTopics">主题批量</button>
     </nav>
     <section class="panel show" id="panelDash">
+      <div id="usageMonitor" class="quota-source">
+        <div><strong id="usageTitle">账号监控</strong><small id="usageHint" role="status">正在读取用量设置…</small></div>
+        <button type="button" class="btn sm primary" id="requestBrowserUsage">管理与测试</button>
+        <button type="button" class="btn sm" id="stopBrowserUsage" hidden>暂停监控</button>
+      </div>
+      <div id="quotaSourceBar" class="quota-source" hidden>
+        <div><strong id="quotaSourceName"></strong><small id="quotaSourceDetail" role="status"></small></div>
+        <button class="btn sm" id="readQuotaSource" type="button">刷新原服务快照</button>
+      </div>
       <div id="radarOverview" aria-live="polite"><div class="fleet-loading"></div></div>
       <div class="fleet-block" id="radarMatrix">
         <div class="block-head"><div><h2>账号水位</h2><span id="onlineSummary" class="sub"></span></div>
@@ -70,6 +80,9 @@
         <div id="acctCards"></div>
       </div>
       <div id="dashKeepaliveBanner" hidden></div>
+    </section>
+    <section class="panel" id="panelKnowledge" aria-label="知识工作台">
+      <fleet-research id="fleetResearch"></fleet-research>
     </section>
     <section class="panel" id="panelTools"><div id="toolsCatalog" class="tools-catalog"></div></section>
     <section class="panel" id="panelWorkspace">
@@ -614,11 +627,11 @@
         <div class="tool-grid" id="labOfficialToolsGrid"></div>
 
         <details style="margin-top:12px">
-          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)">📄 配置 / 上传 client_secret.json（默认预填 Client ID &amp; Project ID，仅需人工填入密钥）</summary>
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)">📄 配置 OAuth 客户端</summary>
           <div class="two-col" style="margin-top:10px">
             <div class="form-grid">
-              <label class="full">方式 1（推荐）：默认 Client ID / Project ID + 人工填密钥
-                <input type="text" id="labOauthClientId" placeholder="245177502250-itpi2flnp5cne3e0tplojj4tei7te6pg.apps.googleusercontent.com" style="margin-top:4px">
+              <label class="full">方式 1 · 填写自己的 Client ID、项目 ID 与密钥
+                <input type="text" id="labOauthClientId" placeholder="你的桌面客户端 ID（以 .apps.googleusercontent.com 结尾）" style="margin-top:4px">
               </label>
               <label class="full">Google Cloud OAuth Client Secret（人工写入，绝不入库/不回显）
                 <input type="password" id="labOauthClientSecret" autocomplete="off" placeholder="粘贴 GOCSPX-... 密钥后点击右侧保存">
@@ -866,10 +879,33 @@
 
     <!-- 6. Accounts Ledger & Settings -->
     <section class="panel" id="panelLedger">
+      <section id="channelPanel" class="fleet-block channel-panel" aria-label="桌面通道">
+        <div class="block-head">
+          <div><h2>桌面通道</h2><p class="hint">浏览器同步登记邮箱。以下授权均由本客户端独立验证。</p></div>
+          <div class="ch-row"><button class="btn sm primary" id="checkChannels" type="button">只读检测全部</button>
+            <button class="btn sm" id="stopChannels" type="button" hidden>停止后续检测</button></div>
+        </div>
+        <div class="channel-grid">
+          <div class="channel-card">
+            <div><strong>CH1 · 官方 API</strong><p><b id="stat-ch1">—</b> <span id="meter-ch1">已授权</span></p>
+              <small id="count-ch1"></small></div>
+            <button type="button" class="btn sm" id="start-ch1">逐个授权</button>
+          </div>
+          <div class="channel-card">
+            <div><strong>CH2 · 桌面会话</strong><p><b id="stat-ch2">—</b> <span id="meter-ch2">已登录</span></p>
+              <small id="count-ch2"></small></div>
+            <button type="button" class="btn sm" id="start-ch2">逐个登录</button>
+          </div>
+        </div>
+        <p class="hint">检测只读取笔记本列表。原服务的额度仅供参考，不会用于桌面任务。</p>
+        <div class="pref-note" id="channelLog" role="status" hidden></div>
+      </section>
       <div class="card-box" id="discoveryPanel">
         <h3><span>浏览器同步</span><span class="actions"><button class="btn sm" onclick="testFleetNetwork(this)">网络诊断</button>
         <button class="btn sm" onclick="loadBrowserDiscovery();refreshAll()">刷新状态</button>
         <button class="btn primary sm" onclick="openKeepaliveGuideModal()">连接浏览器</button></span></h3>
+        <p class="hint" id="accountSyncGuide"></p>
+        <p class="hint" id="ledgerQuotaSource" hidden></p>
         <div id="browserLinks" class="browser-links" aria-live="polite">正在检查浏览器配置…</div>
         <div id="networkReport" class="network-report" hidden role="status"></div>
       </div>
@@ -882,13 +918,11 @@
           </span>
         </h3>
         <div class="tablebox">
-          <table>
-            <thead>
-              <tr>
-                <th>别名</th><th>邮箱</th><th>档位</th><th>上限(本/源)</th>
-                <th>Ch2 会话</th><th>Ch1 官方API</th><th>到期提醒</th><th>CDP端口</th><th>备注</th><th>操作</th>
-              </tr>
-            </thead>
+          <table id="accountTable">
+            <thead><tr>
+              <th>账号与邮箱</th><th>档位</th><th>CH1 官方 API</th>
+              <th>CH2 桌面会话</th><th>详情</th><th>操作</th>
+            </tr></thead>
             <tbody id="ledgerBody"></tbody>
           </table>
         </div>
@@ -932,8 +966,16 @@
             <label class="pref-item">扩展自动同步间隔（分钟）<input type="number" min="1" max="1440" data-setting="browser_sync_minutes"></label>
             <label class="pref-item">扫描槽位上限<input type="number" min="1" max="16" data-setting="browser_max_slots"></label>
             <label class="pref-item">客户端授权检查间隔（小时）<input type="number" min="1" max="24" data-setting="proactive_refresh_hours"></label>
-            <div class="pref-line"><button class="btn" onclick="openKeepaliveGuideModal()">配对与重载指南</button><button class="btn" id="prefExtension">打开扩展目录</button><button class="btn" data-pref-action="discover">刷新浏览器状态</button></div>
+            <div class="pref-line"><button class="btn" onclick="openKeepaliveGuideModal()">配对与重载指南</button><button class="btn" id="prefExtension">打开扩展目录</button><button class="btn" data-pref-action="discover">刷新浏览器状态</button><small id="prefSyncChecked" class="hint"></small></div>
+            <p id="prefSyncGuide" class="hint"></p>
             <div id="prefBrowsers"></div>
+            <p class="hint">扩展按设定间隔检查浏览器身份。真实用量由已经完成独立登录的 CH2 账号定期更新，历史值不参与均值或调度。</p>
+            <div class="pref-section">
+              <label class="pref-item"><span>只读额度来源<small>按完整邮箱匹配当前台账。额度只用于展示，不保存登录信息，也不修改授权和调度。</small></span>
+                <select id="quotaReferencePort" data-setting="quota_reference_port" aria-label="只读额度来源"><option value="">关闭 · 使用桌面数据</option></select>
+              </label>
+              <p class="hint" id="quotaSourceStatus" role="status"></p>
+            </div>
             <div class="pref-section" id="vaultBox">
               <h2>迁移保险箱</h2>
               <p class="hint">迁移账号标识、笔记本清单和偏好。加密包不携带登录会话、令牌、提示词、来源正文或任务。新设备上请在本机重新授权。</p>
@@ -995,10 +1037,15 @@
   <script src="/static/js/00-core-workspace.js"></script>
   <script src="/static/js/10-dashboard-lab.js"></script>
   <script src="/static/js/12-discovery.js"></script>
+  <script src="/static/js/13-quota-source.js"></script>
+  <script src="/static/js/14-channels.js"></script>
+  <script src="/static/js/15-browser-usage.js"></script>
   <script src="/static/js/20-tabs-ledger.js"></script>
   <script src="/static/js/30-notebooks-studio.js"></script>
   <script src="/static/js/40-bridge-desktop.js"></script>
   <script src="/static/js/32-collaboration.js"></script>
+  <script src="/knowledge-ui/model.js"></script>
+  <script src="/knowledge-ui/workspace.js"></script>
   <script src="/static/js/60-desktop.js"></script>
   <script src="/static/js/61-settings.js"></script>
   <script src="/static/js/50-colab-relay.js"></script>

@@ -16,6 +16,7 @@ from ..adapters import browser_takeover, nlm_py_adapter, official_api
 from ..adapters.router import CapabilityRouter
 from ..core import collaboration, studio_audit, studio_sessions
 from ..core.local_access import require_local
+from ..core.knowledge_studio import require_creation
 from ..core.coupling import ensure_topic_notebook_for_account
 from ..core.drive_hub import ensure_topic_folders, sanitize_topic_name, save_text_export
 from ..db import STUDIO_ROLLUP_SQL, execute, fetch_all, fetch_one, get_db, get_settings_map
@@ -424,7 +425,8 @@ async def sync_all_notebooks(scan_studio_limit: int = Query(default=12, ge=0, le
             for nb in nbs:
                 topic = await fetch_one("SELECT id FROM topics WHERE name = ?", (nb["title"],))
                 topic_id = topic["id"] if topic else None
-                role_val = str(nb.get("role") or ("owner" if nb.get("is_owner", True) else "shared"))
+                role_val = (str(nb.get("role") or ("owner" if nb.get("is_owner") else "shared"))
+                            if used_ch2 else "unknown")
                 src_cnt = int(nb.get("sources_count") or 0)
                 await execute(
                     """
@@ -433,8 +435,8 @@ async def sync_all_notebooks(scan_studio_limit: int = Query(default=12, ge=0, le
                     ) VALUES (?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(account_id, remote_notebook_id) DO UPDATE SET
                         title = excluded.title,
-                        is_master = excluded.is_master,
-                        role = excluded.role,
+                        is_master = CASE WHEN excluded.role = 'unknown' THEN notebooks.is_master ELSE excluded.is_master END,
+                        role = CASE WHEN excluded.role = 'unknown' THEN notebooks.role ELSE excluded.role END,
                         source_count = CASE
                             WHEN excluded.source_count > 0 OR notebooks.source_count = 0
                             THEN excluded.source_count
@@ -448,7 +450,7 @@ async def sync_all_notebooks(scan_studio_limit: int = Query(default=12, ge=0, le
                         acct["id"],
                         nb["id"],
                         nb["title"],
-                        1 if nb.get("is_owner", True) else 0,
+                        int(role_val == "owner"),
                         role_val,
                         src_cnt,
                     ),
@@ -722,7 +724,7 @@ async def _load_notebook_context(notebook_id: int) -> dict[str, Any]:
         """
         SELECT nb.*,
                acc.alias AS account_alias, acc.email AS account_email, acc.tier AS account_tier,
-               acc.nlm_profile, acc.nlm_auth_status, acc.official_oauth_status,
+               acc.nlm_profile, acc.nlm_auth_status, acc.official_oauth_status, acc.enabled AS account_enabled,
                t.name AS topic_name, t.drive_folder_path
           FROM notebooks nb
           JOIN accounts acc ON acc.id = nb.account_id
@@ -818,7 +820,7 @@ async def research_notebook_sources(notebook_id: int, body: NotebookResearchRequ
     if not query:
         raise HTTPException(400, "请输入检索关键词")
     nb = await _load_notebook_context(notebook_id)
-    if nb["role"] == "viewer":
+    if nb["role"] in ("unknown", "viewer"):
         raise HTTPException(403, "只读笔记本无法发起联网检索")
     try:
         return await asyncio.wait_for(
@@ -849,13 +851,16 @@ async def open_notebook_browser_tab(notebook_id: int, request: Request) -> dict[
 
 
 @router.post("/notebooks/{notebook_id}/chat")
-async def chat_with_notebook(notebook_id: int, body: NotebookChatRequest) -> dict[str, Any]:
+async def chat_with_notebook(notebook_id: int, body: NotebookChatRequest, request: Request) -> dict[str, Any]:
     """Run grounded Q&A directly against a synced notebook and optionally archive as Markdown."""
+    require_local(request)
+    if body.source_ids is not None and not body.source_ids:
+        raise HTTPException(422, "请选择来源，或明确使用全部来源")
     question = (body.question or "").strip()
     if not question:
         raise HTTPException(status_code=400, detail="问题内容不能为空")
     nb_row = await _load_notebook_context(notebook_id)
-    if nb_row.get("nlm_auth_status") != "ok":
+    if not nb_row.get("account_enabled") or nb_row.get("nlm_auth_status") != "ok":
         raise HTTPException(
             status_code=400,
             detail=f"所属账号 {nb_row['account_alias']} 尚未完成 Ch2 会话登录，请先在首页一键登录 Chrome/Edge。",
@@ -870,7 +875,7 @@ async def chat_with_notebook(notebook_id: int, body: NotebookChatRequest) -> dic
             note_title=body.note_title,
         )
     except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=400, detail=f"对话请求失败: {exc}") from exc
+        raise HTTPException(status_code=400, detail="对话未确认，请核对授权与原生聊天记录") from exc
 
     saved_md_path: str | None = None
     settings = await get_settings_map()
@@ -901,6 +906,7 @@ async def chat_with_notebook(notebook_id: int, body: NotebookChatRequest) -> dic
 async def generate_notebook_batch(body: NotebookBatchGenerateRequest) -> dict[str, Any]:
     notebook_ids = list(dict.fromkeys(body.notebook_ids))
     actions = list(dict.fromkeys(action.strip() for action in body.actions))
+    require_creation(actions)
     if not actions or set(actions) - (STUDIO_TASKS | {"chat", "browser_site"}) or len(notebook_ids) * len(actions) > 150:
         raise HTTPException(400, "请选择有效的生成类型，每批最多 150 项")
     try:
@@ -920,7 +926,7 @@ async def generate_notebook_batch(body: NotebookBatchGenerateRequest) -> dict[st
                 (notebook_id,),
             ) as cursor:
                 nb = await cursor.fetchone()
-            if nb is None or not nb["enabled"] or nb["role"] == "viewer":
+            if nb is None or not nb["enabled"] or nb["role"] in ("unknown", "viewer"):
                 raise HTTPException(400, f"笔记本 {notebook_id} 不存在、账号已停用或仅有查看权限")
             if "cinematic_video" in actions and nb["account_tier"] != "ultra":
                 raise HTTPException(422, "电影级视频需要 Ultra 账号，请选择符合条件的协作账号")
@@ -981,10 +987,11 @@ async def generate_for_notebook(notebook_id: int, body: NotebookGenerateRequest)
     actions = [a.strip() for a in body.actions if a and a.strip()]
     if not actions:
         raise HTTPException(status_code=400, detail="请至少选择一种 Studio 生成类型")
+    require_creation(actions)
     if set(actions) - (STUDIO_TASKS | {"chat"}):
         raise HTTPException(status_code=400, detail="包含不支持的 Studio 生成类型")
     nb_row = await _load_notebook_context(notebook_id)
-    if nb_row.get("role") == "viewer":
+    if nb_row.get("role") in ("unknown", "viewer"):
         raise HTTPException(status_code=403, detail="当前账号对该笔记本仅有只读(viewer)权限，无法触发 Studio 生成")
     if nb_row.get("nlm_auth_status") != "ok":
         raise HTTPException(
@@ -1120,7 +1127,7 @@ async def download_notebook_artifact(
 ) -> dict[str, Any]:
     """Download a completed remote Studio artifact into DriveHub and record it locally."""
     nb_row = await _load_notebook_context(notebook_id)
-    if nb_row.get("nlm_auth_status") != "ok":
+    if not nb_row.get("account_enabled") or nb_row.get("nlm_auth_status") != "ok":
         raise HTTPException(
             status_code=400,
             detail=f"所属账号 {nb_row['account_alias']} 尚未完成 Ch2 登录，无法下载远程产物。",

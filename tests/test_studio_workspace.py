@@ -215,3 +215,33 @@ def test_cloud_submission_cannot_be_canceled_locally(desktop):
     ))
     assert desktop.post(f"/api/tasks/{ident}/cancel").status_code == 409
     assert (asyncio.run(fetch_one("SELECT status FROM tasks WHERE id=?", (ident,))))["status"] == "deferred_later"
+
+
+def test_scheduler_cooldown_resolves_default_database_and_isolates_account_ids(desktop, tmp_path, monkeypatch):
+    import time
+
+    async def check():
+        aid, nid = await _book("primary")
+        await execute(
+            """INSERT INTO tasks(batch_id,task_type,preferred_account_id,notebook_id,status,payload_json)
+               VALUES('NB-cooldown','slide_deck',?,?,'pending','{"strict_account":true}')""", (aid, nid),
+        )
+        ledger = tmp_path / "fleet.db"
+        other = tmp_path / "separate.db"
+        until = time.monotonic() + 300
+        cooldowns = {(scheduler._cooldown_database(None), aid): until}
+        monkeypatch.setattr(scheduler, "_ACCOUNT_COOLDOWN_UNTIL", cooldowns)
+        # The default and explicit paths address the same database.
+        assert await scheduler._run_scheduler_tick_locked(db_path=ledger, wait=True) == (0, [])
+        assert "冷却中" in (await fetch_one("SELECT result_text FROM tasks WHERE batch_id='NB-cooldown'"))["result_text"]
+        cooldowns.clear()
+        with monkeypatch.context() as monkey:
+            monkey.setenv("FLEET_DB_PATH", str(other))
+            cooldowns[(scheduler._cooldown_database(None), aid)] = until
+        # The same numeric account ID on a different ledger cannot block this task.
+        count, jobs = await scheduler._run_scheduler_tick_locked(wait=True)
+        for job in jobs:
+            job.close()
+        assert count == 1
+
+    asyncio.run(check())

@@ -16,12 +16,17 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PROGRAM = "NotebookLM-Fleet"
-EXTENSION_VERSION = "2.0.0"
+EXTENSION_VERSION = "2.1.0"
 EXE = PROGRAM + ".exe"
+# 与 PyInstaller 共用已验证的资源和模块清单，避免源码正常但安装包遗漏核心。
+core_assets, core_modules = runpy.run_path(str(ROOT / "scripts/vendor_fleet_core.py"))["bundle"](ROOT)
 ASSETS = ["build/assets/app.ico", "build/assets/app.png", "app/schema.sql",
-          "scripts/install_autostart_task.ps1", "docs/WINDOWS_CLIENT.md"]
+          "scripts/install_autostart_task.ps1", "docs/WINDOWS_CLIENT.md", *core_assets]
 FOLDERS = ["web", "docs/learn", "browser_extension"]
 CORE_MODULES = {
+    *core_modules,
+    "app.api.knowledge", "app.core.knowledge", "app.core.knowledge_handoff",
+    "app.core.knowledge_studio", "app.adapters.knowledge_chat",
     "app.main", "app.mcp_server", "app.core.discovery", "app.core.collaboration",
     "app.core.studio_window", "app.core.vault", "app.core.maintenance", "app.core.net_env",
     "notebooklm_unified_api.channels.official_mcp", "notebooklm_unified_api.channels.official_rest",
@@ -149,7 +154,7 @@ def portable(version: str, root: Path, output: Path, files: list[Path]) -> None:
         for path in files:
             archive.write(path, prefix + path.relative_to(root).as_posix())
         archive.writestr(prefix + "portable.flag", "portable=1\r\n")
-        for label, option in (("启动桌面应用", ""), ("启动本地Web服务器", " --server-only"),
+        for label, option in (("启动桌面应用", ""), ("启动本地Web服务器", " --server-only --knowledge"),
                               ("配置浏览器扩展", " --setup-browser")):
             archive.writestr(prefix + label + ".cmd", cmd + start + option + "\r\n")
         archive.writestr(prefix + "使用说明.txt", (ROOT / "docs/WINDOWS_CLIENT.md").read_bytes())
@@ -201,4 +206,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

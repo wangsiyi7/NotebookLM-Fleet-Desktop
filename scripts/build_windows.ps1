@@ -2,7 +2,7 @@
 # 每轮构建使用独立的 D 盘目录，不清理旧版程序、数据库或发布包。
 [CmdletBinding()]
 param(
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = "1.0.0",
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version = "1.1.0",
     [string]$WorkRoot,
     [string]$ReleaseDirectory,
     [string]$InnoCompiler

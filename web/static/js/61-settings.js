@@ -55,6 +55,7 @@ const FleetSettings=(()=>{
       if(id("preferenceState"))id("preferenceState").textContent="✓ 已保存";
       note("");
       if(folders.some(([key])=>key in updates) && document.querySelector("#panelWorkspace.show"))loadWorkspaceTree();
+      if("quota_reference_port" in updates || "browser_usage_enabled" in updates)await FleetUI.refreshQuotaView();
       if(Object.keys(updates).some(k=>k.startsWith("browser_")))discover().catch(e=>note(e.message,true));
     }catch(e){
       note(e.message,true);
@@ -114,6 +115,10 @@ const FleetSettings=(()=>{
       note("填写地址后点击“应用代理”。保存前仍使用上次的代理模式。");return;
     }
     const changes={[key]:box.type==="checkbox"?String(box.checked):box.value.trim()};
+    if(key==="quota_reference_port"){
+      changes.quota_reference_history="";
+      changes.quota_reference_account_ids=box.value ? STATE.accounts.filter(a=>a.enabled).map(a=>a.id).join(",") : "";
+    }
     if(key==="task_delay_min_sec" || key==="task_delay_max_sec"){
       changes.task_delay_min_sec=field("task_delay_min_sec").value;
       changes.task_delay_max_sec=field("task_delay_max_sec").value;
@@ -144,18 +149,47 @@ const FleetSettings=(()=>{
     }
     await testFleetNetwork(button,"prefsReport");
   });
+  let browserRequest=null;
   async function discover(){
-    const data=await read("browser-discovery");
-    id("prefBrowsers").innerHTML=data.browsers.map(b=>`<article>
-      <div class="block-head"><strong>${b.browser_kind==="edge"?"Microsoft Edge":"Google Chrome"}</strong><span class="health ${b.connected?"ok":"warn"}">${b.connected?"已连接":"等待握手"}</span></div>
-      <p class="hint mono">${h(b.executable||"未检测到程序")}</p>
-      <p>${b.profiles.length} 个浏览器配置 · ${b.connected_profiles} 个连接 · ${b.detected_count} 个账号槽位</p>
-      <details><summary>查看配置</summary>${b.profiles.map(p=>`<p class="hint">${h(p.name)} · ${h(p.directory)}　${h(p.email)}</p>`).join("")||"<p>未读取到可用配置</p>"}</details>
-    </article>`).join("");
-    STATE.discovery=data;
+    if (browserRequest) return browserRequest;
+    browserRequest=read("browser-discovery").then(data=>{
+      const anyConnected=data.browsers.some(b=>b.connected);
+      const guide=id("prefSyncGuide");
+      if(guide)guide.textContent=browserSyncGuide(data);
+      const stamp=id("prefSyncChecked");
+      if(stamp)stamp.textContent="状态更新于 "+new Date().toLocaleTimeString("zh-CN",{hour12:false});
+      const cards=data.browsers.map(b=>{
+        const last=browserSyncTime(b.last_seen);
+        const badge=b.connected?"ok":b.last_seen||!anyConnected?"warn":"";
+        return `<article data-browser-kind="${h(b.browser_kind)}">
+          <div class="block-head"><strong>${b.browser_kind==="edge"?"Microsoft Edge":"Google Chrome"}</strong><span class="health ${badge}">${browserSyncStatus(b,anyConnected)}</span></div>
+          <p>${b.profiles.length} 个浏览器配置 · ${b.connected_profiles} 个连接 · ${b.detected_count} 个账号槽位</p>
+          <p class="hint">${last?"最近同步　"+h(last):"尚未收到此浏览器的同步结果"}</p>
+          <details><summary>查看配置与安装路径</summary><p class="hint mono">${h(b.executable||"未检测到程序")}</p>
+          ${b.profiles.map(p=>`<p class="hint">${h(p.name)} · ${h(p.directory)}　${h(p.email||"")}</p>`).join("")||"<p>未读取到可用配置</p>"}</details>
+        </article>`;
+      }).join("");
+      refreshBrowserCards(id("prefBrowsers"),cards);
+      STATE.discovery=data;
+      return data;
+    }).finally(()=>{browserRequest=null;});
+    return browserRequest;
   }
-  act("#prefExtension",async()=>{await discover();await revealPath(STATE.discovery.extension_dir);});
-  act('[data-pref-action="discover"]',discover);
+  act("#prefExtension",async()=>{const data=await discover();await revealPath(data.extension_dir);});
+  act('[data-pref-action="discover"]',async()=>{await Promise.all([discover(),refreshAll()]);});
+  function checkBrowserPane(){
+    if(document.hidden || section!=="browser" || !id("panelSettings").classList.contains("show"))return;
+    discover().catch(e=>{
+      const stamp=id("prefSyncChecked");
+      if(stamp)stamp.textContent="状态更新失败，"+e.message;
+    });
+  }
+  setInterval(checkBrowserPane,10000);
+  window.addEventListener("focus",checkBrowserPane);
+  document.addEventListener("visibilitychange",checkBrowserPane);
+  for(let p=8765;p<=8775;p++){
+    if(FleetQuotaSource.validPort(p))id("quotaReferencePort").add(new Option("127.0.0.1:"+p,String(p)));
+  }
   const password=()=>{
     const p=id("vaultPassword").value;
     if(p.length<10||p.length>256)throw Error("请使用 10 至 256 位的迁移口令。");

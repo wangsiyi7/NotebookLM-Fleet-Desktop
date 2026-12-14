@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field
 
 from ..adapters import nlm_py_adapter
 from ..core.scheduler import ALLOWED_TASK_TYPES, run_scheduler_tick
+from ..core.knowledge_studio import require_creation
 from ..db import execute, fetch_all, fetch_one, get_db
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
@@ -81,6 +82,7 @@ async def list_tasks(
 
 @router.post("")
 async def create_task(body: TaskCreate) -> dict[str, Any]:
+    require_creation([body.task_type])
     if body.task_type not in ALLOWED_TASK_TYPES:
         raise HTTPException(status_code=400, detail=f"不支持的任务类型: {body.task_type}")
     payload = dict(body.payload or {})
@@ -119,6 +121,7 @@ async def create_batch_tasks(body: BatchTaskCreate) -> dict[str, Any]:
     if not body.topic_ids or not body.actions:
         raise HTTPException(status_code=400, detail="请至少选择一个主题和一个动作类型")
 
+    require_creation(body.actions)
     invalid_actions = [a for a in body.actions if a not in ALLOWED_TASK_TYPES]
     if invalid_actions:
         raise HTTPException(status_code=400, detail=f"不支持的动作类型: {', '.join(invalid_actions)}")

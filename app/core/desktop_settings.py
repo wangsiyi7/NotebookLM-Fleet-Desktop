@@ -14,9 +14,10 @@ from .net_env import proxy_url
 from .studio_rules import POLICIES
 from .win_runtime import get_resource_path, detect_google_drive_mounts
 
-BOOLEAN_KEYS = {"browser_auto_register", "tray_notifications", "borrow_auto_grant", "cinematic_chinese"}
+BOOLEAN_KEYS = {"browser_usage_enabled", "browser_auto_register", "tray_notifications", "borrow_auto_grant", "cinematic_chinese"}
 OPTIONS = {
     "theme_mode": {"atelier", "obsidian", "system"},
+    "quota_reference_port": {""} | {str(port) for port in range(8765, 8776)},
     "window_close_action": {"tray", "exit"},
     "network_mode": {"system", "direct", "manual"},
     "borrow_strategy": set(POLICIES),
@@ -34,6 +35,11 @@ def validate_changes(changes: dict[str, str], current: dict[str, str]) -> dict[s
     for key, value in list(changes.items()):
         if key in OPTIONS and value not in OPTIONS[key]:
             raise HTTPException(422, f"设置值无效，请核对 {key}")
+        if key == "quota_reference_account_ids" and value:
+            if any(not part.isascii() or not part.isdecimal() for part in value.split(",")):
+                raise HTTPException(422, "额度参考账号列表无效")
+        if key == "browser_usage_request" and value and (len(value) > 48 or not value.isascii() or not value.isdecimal()):
+            raise HTTPException(422, "用量刷新请求无效")
         if key in BOOLEAN_KEYS:
             if value.lower() not in {"true", "false"}:
                 raise HTTPException(422, f"开关值无效，请核对 {key}")

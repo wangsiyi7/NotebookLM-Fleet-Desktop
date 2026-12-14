@@ -88,6 +88,7 @@ def test_batch_deduplicates_and_gates_automatic_registration(local, monkeypatch)
         assert client.get("/api/accounts").json()["accounts"] == []
         cfg = client.get("/api/accounts/heartbeat-config?protocol=2").json()
         assert cfg["protocol"] == 2 and cfg["max_slots"] == 16 and cfg["interval_minutes"] == 15
+        assert cfg["desktop_mode"] is False and "port" in cfg
         headers = {"X-Fleet-Heartbeat-Token":cfg["token"]}
         batch = {"browser_kind":"edge", "accounts":[{"email":"Me@company.edu.cn","authuser":15},
                  {"email":"me@company.edu.cn","authuser":0}, {"email":"me@company.org","authuser":2}]}
@@ -210,3 +211,41 @@ def test_import_resolves_authorized_profiles_without_placeholder_or_overwrite(lo
         rows=client.get("/api/accounts").json()["accounts"]
         assert len(rows)==1 and rows[0]["email"]=="staff@school.edu"
         assert rows[0]["tier"]=="plus" and rows[0]["weekly_remaining_pct"]==45
+
+
+def test_bridge_announces_only_live_desktop_windows(local, monkeypatch):
+    from types import SimpleNamespace
+
+    with TestClient(app) as client:
+        controller = SimpleNamespace(main_window=None)
+        monkeypatch.setattr(app.state, "bound_port", 8766, raising=False)
+        monkeypatch.setattr(app.state, "desktop_controller", controller, raising=False)
+        path = "/api/accounts/heartbeat-config?protocol=2"
+        assert client.get(path).json()["desktop_mode"] is False
+        controller.main_window = object()
+        cfg = client.get(path).json()
+        assert cfg["desktop_mode"] is True and cfg["port"] == 8766
+        assert cfg["accounts"] == []
+
+
+def test_quota_projection_exposes_measurements_without_profiles_or_authorizing(local, monkeypatch):
+    from app.adapters import nlm_py_adapter
+
+    def unexpected_access(*args, **kwargs):
+        raise AssertionError("额度视图不应访问登录配置")
+
+    with TestClient(app) as client:
+        monkeypatch.setattr(nlm_py_adapter, "check_local_auth", unexpected_access)
+        with sqlite3.connect(local / "test.db") as db:
+            db.execute("INSERT INTO accounts(id,email,alias,tier,nlm_profile,chrome_profile_dir,nlm_auth_status) "
+                       "VALUES(41,'quota@example.org','view','free','profile','unused','expired')")
+            db.execute("INSERT INTO quota_snapshots(account_id,status,five_hour_remaining_pct,weekly_remaining_pct) "
+                       "VALUES(41,'ready',0,57)")
+            db.execute("INSERT INTO quota_snapshots(account_id,status,error_msg) VALUES(41,'error','unavailable')")
+        data = client.get("/api/accounts?quota_view=true").json()
+        assert data["quota_view"] == 1
+        row = next(r for r in data["accounts"] if r["id"] == 41)
+        assert row["nlm_auth_status"] == "expired" and row["five_hour_remaining_pct"] is None
+        assert row["last_successful_quota"]["five_hour_remaining_pct"] == 0
+        assert row["last_successful_quota"]["weekly_remaining_pct"] == 57
+        assert not ({"nlm_profile", "chrome_profile_dir", "actions_json", "note", "quota_error_msg"} & row.keys())

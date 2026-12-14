@@ -85,6 +85,8 @@ def save_client_secret_fields(
         raise ValueError("请人工填入真实的 Google OAuth client_secret 密钥")
     resolved_client_id = (client_id or "").strip() or cfg.official_oauth_client_id or DEFAULT_OAUTH_CLIENT_ID
     resolved_project_id = (project_id or "").strip() or cfg.official_api_project_id or DEFAULT_OAUTH_PROJECT_ID
+    if not resolved_client_id or not resolved_project_id:
+        raise ValueError("请填写自己项目的 OAuth 客户端 ID 和项目 ID，或直接上传客户端 JSON")
     payload = {
         "installed": {
             "client_id": resolved_client_id,
@@ -183,8 +185,10 @@ def close_pending_oauth_server(alias: str) -> None:
 class _OAuthCallbackWSGIApp:
     """Minimal loopback WSGI handler returning a friendly UTF-8 HTML page."""
 
-    def __init__(self, alias: str) -> None:
+    def __init__(self, alias: str, *, return_port: int = 8765) -> None:
         self.alias = alias
+        port = return_port if type(return_port) is int and 1 <= return_port <= 65535 else 8765
+        self.dashboard = f"http://127.0.0.1:{port}/?tab=panelLedger"
         self.last_request_uri: str | None = None
 
     def __call__(self, environ: dict[str, Any], start_response: Any) -> list[bytes]:
@@ -203,16 +207,16 @@ class _OAuthCallbackWSGIApp:
                 "<body style='font-family:sans-serif;padding:40px;line-height:1.7;background:#f5f3ee;color:#20241f'>"
                 "<h2>❌ 官方 API 授权未完成</h2>"
                 f"<p>账号 <b>{safe_alias}</b> 授权被取消或拒绝，请返回控制面板重试。</p>"
-                "<p><a href='http://127.0.0.1:8765' style='display:inline-block;padding:10px 16px;background:#136f63;color:#fff;border-radius:8px;text-decoration:none'>返回 NotebookLM-Fleet 控制面板</a></p>"
+                f"<p><a rel='noreferrer' href='{self.dashboard}' style='display:inline-block;padding:10px 16px;background:#136f63;color:#fff;border-radius:8px;text-decoration:none'>返回 NotebookLM-Fleet 控制面板</a></p>"
                 "</body>"
             )
         else:
             body_html = (
                 "<!DOCTYPE html><meta charset='utf-8'>"
                 "<body style='font-family:sans-serif;padding:40px;line-height:1.7;background:#f5f3ee;color:#20241f'>"
-                "<h2>✅ 官方 Gemini Notebook API 授权成功</h2>"
-                f"<p>账号 <b>{safe_alias}</b> 的 OAuth 令牌正在保存中，可返回控制面板查看「Ch1 已就绪」状态。</p>"
-                "<p><a href='http://127.0.0.1:8765' style='display:inline-block;padding:10px 16px;background:#136f63;color:#fff;border-radius:8px;text-decoration:none'>返回 NotebookLM-Fleet 控制面板</a></p>"
+                "<h2>已收到 Gemini Notebook API 授权回调</h2>"
+                f"<p>账号 <b>{safe_alias}</b> 的授权正在核验。请回到本机客户端，点「只读检测全部」确认实际访问结果。</p>"
+                f"<p><a rel='noreferrer' href='{self.dashboard}' style='display:inline-block;padding:10px 16px;background:#136f63;color:#fff;border-radius:8px;text-decoration:none'>返回 NotebookLM-Fleet 控制面板</a></p>"
                 "</body>"
             )
         start_response("200 OK", [("Content-Type", "text/html; charset=utf-8")])
@@ -224,6 +228,8 @@ def start_oauth_flow_for_account(
     *,
     timeout_seconds: int = 1800,
     proxy: str | None = None,
+    return_port: int = 8765,
+    login_hint: str | None = None,
 ) -> tuple[str, int, Callable[[], dict[str, Any]]]:
     """Bind a loopback OAuth callback server immediately and return (auth_url, port, finish_fn)."""
     secret_path = get_client_secret_path()
@@ -239,7 +245,7 @@ def start_oauth_flow_for_account(
     if clean_proxy:
         flow.oauth2session.proxies = {"http": clean_proxy, "https": clean_proxy}
 
-    wsgi_app = _OAuthCallbackWSGIApp(alias)
+    wsgi_app = _OAuthCallbackWSGIApp(alias, return_port=return_port)
     local_server = wsgiref.simple_server.make_server(
         "localhost",
         0,
@@ -252,7 +258,8 @@ def start_oauth_flow_for_account(
         _PENDING_OAUTH_SERVERS[alias] = local_server
 
     flow.redirect_uri = f"http://localhost:{port}/"
-    auth_url, _ = flow.authorization_url(prompt="select_account consent", access_type="offline")
+    extra = {"login_hint": login_hint} if login_hint and "@" in login_hint else {}
+    auth_url, _ = flow.authorization_url(prompt="select_account consent", access_type="offline", **extra)
 
     def finish_flow() -> dict[str, Any]:
         deadline = time.monotonic() + timeout_seconds
@@ -426,9 +433,10 @@ async def list_notebooks(
         transport=transport,
         access_token=token,
     )
+    # 个人版 notebooks.list 只证明可见。不能由此推断持有人或编辑权限。
     for nb in items:
-        nb.setdefault("is_owner", True)
-        nb.setdefault("role", "owner")
+        nb.setdefault("is_owner", False)
+        nb.setdefault("role", "unknown")
     return items
 
 
@@ -514,6 +522,32 @@ async def list_sources(
         transport=transport,
         access_token=token,
     )
+
+
+async def source_directory(alias: str, project_id: str, notebook_name: str, *,
+                           proxy: str | None = None) -> list[dict[str, Any]]:
+    """完整读取官方目录。页令牌只在本轮调用中使用，失败不返回截断清单。"""
+    import re
+    remote = notebook_name.removeprefix("notebooks/")
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,256}", remote):
+        raise ValueError("笔记本标识无效")
+    params: dict[str, Any] = {"pageSize": 100}
+    rows: list[dict[str, Any]] = []
+    pages: set[str] = set()
+    while True:
+        page = await _request(alias, project_id, "GET", f"notebooks/{remote}/sources",
+                              params=dict(params), proxy=proxy, max_retries=1)
+        items = page.get("sources", [])
+        if not isinstance(items, list) or not all(isinstance(s, dict) for s in items):
+            raise ValueError("来源目录格式无法识别")
+        rows.extend(items)
+        cursor = page.get("nextPageToken")
+        if not cursor:
+            return rows
+        if not isinstance(cursor, str) or cursor in pages or len(pages) >= 1000:
+            raise ValueError("来源目录分页未能完整核对")
+        pages.add(cursor)
+        params["pageToken"] = cursor
 
 
 async def get_source(

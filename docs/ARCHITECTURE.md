@@ -4,6 +4,10 @@
 
 桌面客户端同时运行一个 Windows 外壳和一个本地 FastAPI 服务。主窗、扩展、任务执行器共用一份账号台账。浏览器发现、API 授权和 Studio 登录分别有自己的状态。
 
+## 从知识工作台到执行器
+
+桌面和独立网页共用 [Fleet Core](https://github.com/wangsiyi7/NotebookLM-Fleet-Core) 的执行器与界面组件。独立网页只有本地操作。桌面宿主以账号和远端笔记本标识生成访问关系，分别接入 CH1 官方来源目录、CH2 已授权问答与 Studio 任务。登录凭证不进入核心。详见[工作台集成与数据边界](KNOWLEDGE.md)。
+
 ## 从启动到主窗
 
 1. [desktop_launcher.py](../desktop_launcher.py) 获取 Windows 单实例互斥锁，在 `127.0.0.1` 上选择端口，记录 `runtime_port.json`。首选 8765，最多尝试到 8775。已有实例时尝试唤回主窗。

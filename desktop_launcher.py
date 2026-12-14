@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import argparse
 import ctypes
+from contextlib import ExitStack, contextmanager
+import hashlib
+import http.client
 import json
 import logging
 import multiprocessing
 import os
+import re
+import socket
+import stat
 import sys
 import threading
 import time
-import urllib.error
-import urllib.request
 import webbrowser
 from pathlib import Path
 from typing import Any
@@ -20,7 +24,7 @@ from typing import Any
 from app import __version__
 from app.core.win_runtime import (
     ensure_safe_stdio,
-    find_available_port,
+    get_default_data_dir,
     get_resource_path,
     is_frozen,
     reveal_in_explorer,
@@ -29,6 +33,81 @@ from app.core.win_runtime import (
 ERROR_ALREADY_EXISTS = 183
 MUTEX_NAME = "Local\\NotebookLMFleetDesktopMutex"
 logger = logging.getLogger("notebooklm_fleet.desktop")
+
+
+def _checked(path: Path) -> Path:
+    """先检查绝对路径和全部父目录，再让应用创建任何数据文件。"""
+    if (not path.is_absolute() or path == Path(path.anchor) or ".." in path.parts
+            or (os.name == "nt" and (path.drive.lower() != "d:" or ":" in str(path)[2:]))):
+        raise ValueError("请指定 D 盘独立的绝对路径")
+    for current in (*reversed(path.parents), path):
+        try:
+            info = current.lstat()
+        except FileNotFoundError:
+            continue
+        if (stat.S_ISLNK(info.st_mode) or
+                getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
+            raise ValueError("工作区不能经过链接或重解析点")
+    return path
+
+
+def _data_root() -> Path:
+    from app.config import get_settings
+
+    cfg = get_settings()
+    if cfg.fleet_db_path:
+        _checked(Path(cfg.fleet_db_path))
+    return _checked(Path(cfg.fleet_data_dir) if cfg.fleet_data_dir else get_default_data_dir())
+
+
+def _configure_runtime() -> None:
+    root = _data_root()
+    home = os.environ.get("NOTEBOOKLM_HOME", "").strip()
+    if home and (os.name != "nt" or Path(home).drive.lower() == "d:"):
+        sdk = _checked(Path(home))
+    else:
+        sdk = _checked(root / "notebooklm")
+    if root == sdk or root.is_relative_to(sdk):
+        raise ValueError("SDK 需要单独的数据目录")
+    os.environ["NOTEBOOKLM_HOME"] = str(sdk)
+    # 外部 CLI 的临时授权和默认账号不能凌驾于当前客户端选择的独立配置。
+    os.environ.pop("NOTEBOOKLM_AUTH_JSON", None)
+    os.environ.pop("NOTEBOOKLM_PROFILE", None)
+    _desktop_mutex_name(root)
+    if is_frozen():
+        temp = _checked(root / "tmp")
+        temp.mkdir(parents=True, exist_ok=True)
+        os.environ["TEMP"] = os.environ["TMP"] = str(temp)
+
+
+def _desktop_mutex_name(root: Path) -> str:
+    """只有验收器创建的隔离子进程可使用专用锁。标记不完整时禁止退回生产锁。"""
+    parent = os.environ.get("FLEET_ACCEPTANCE_ROOT")
+    nonce = os.environ.get("FLEET_ACCEPTANCE_ID")
+    if parent is None and nonce is None:
+        return MUTEX_NAME
+    if not (parent and re.fullmatch("[a-f0-9]{32}", nonce or "") and is_frozen()
+            and os.environ.get("FLEET_DISABLE_WORKERS") == "1" and not os.environ.get("FLEET_DB_PATH")):
+        raise ValueError("桌面验收环境无效")
+    work = _checked(Path(parent))
+    exe = _checked(Path(sys.executable))
+    data = _checked(root)
+    if (work == data or not data.is_relative_to(work) or not exe.is_relative_to(work)
+            or os.environ.get("NOTEBOOKLM_HOME") != str(data / "notebooklm")):
+        raise ValueError("验收数据和程序必须位于同一独立目录")
+    marker = _checked(work / f"accept-{nonce}.json")
+    if json.loads(marker.read_text("utf-8")) != {
+        "parent": os.getppid(), "exe": str(exe), "data": str(data), "version": __version__,
+    }:
+        raise ValueError("验收标记与当前程序不符")
+    identity = hashlib.sha256(os.path.normcase(str(data)).encode()).hexdigest()
+    return f"{MUTEX_NAME}-Verification-{identity}"
+
+
+def _landing(*, setup_browser: bool = False, knowledge: bool = False) -> str:
+    if setup_browser:
+        return "/?tab=panelLedger&connect=1"
+    return "/?tab=panelKnowledge" if knowledge else "/"
 
 
 def _configure_logging() -> None:
@@ -40,9 +119,7 @@ def _configure_logging() -> None:
 
 
 def _runtime_port_file() -> Path:
-    from app.config import get_data_dir
-
-    return get_data_dir() / "runtime_port.json"
+    return _checked(_data_root() / "runtime_port.json")
 
 
 def _write_runtime_port(port: int) -> Path:
@@ -64,10 +141,8 @@ def _remove_runtime_port() -> None:
         pass
 
 
-def _activate_running_instance(setup_browser: bool = False) -> bool:
+def _activate_running_instance(setup_browser: bool = False, knowledge: bool = False) -> bool:
     """向当前数据目录的桌面进程请求恢复。端口文件不能指定外部主机或跳转目标。"""
-    import http.client
-
     try:
         state = json.loads(_runtime_port_file().read_text(encoding="utf-8"))
         port, pid = state["port"], state["pid"]
@@ -77,7 +152,7 @@ def _activate_running_instance(setup_browser: bool = False) -> bool:
         connection = http.client.HTTPConnection("127.0.0.1", port, timeout=12)
         try:
             connection.request("POST", "/api/system/activate",
-                               json.dumps({"pid": pid, "setup_browser": setup_browser}),
+                               json.dumps({"pid": pid, "setup_browser": setup_browser, "knowledge": knowledge}),
                                {"Content-Type": "application/json"})
             response = connection.getresponse()
             return response.status == 200 and json.loads(response.read(256)).get("activated") is True
@@ -87,16 +162,20 @@ def _activate_running_instance(setup_browser: bool = False) -> bool:
         return False
 
 
-def _acquire_single_instance_mutex(setup_browser: bool = False) -> Any:
+def _acquire_single_instance_mutex(setup_browser: bool = False, knowledge: bool = False) -> Any:
     if sys.platform != "win32":
         return None
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     kernel32.CreateMutexW.restype = ctypes.c_void_p
-    handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+    name = _desktop_mutex_name(_data_root())
+    ctypes.set_last_error(0)
+    handle = kernel32.CreateMutexW(None, False, name)
     last_err = ctypes.get_last_error()
-    if handle and last_err == ERROR_ALREADY_EXISTS:
+    if not handle:
+        raise ctypes.WinError(last_err)
+    if last_err == ERROR_ALREADY_EXISTS:
         _release_mutex(handle)
-        if not _activate_running_instance(setup_browser):
+        if not _activate_running_instance(setup_browser, knowledge):
             logger.warning("另一个桌面实例正在运行或启动中，可从托盘恢复主窗")
         return False
     return handle
@@ -110,16 +189,86 @@ def _release_mutex(handle: Any) -> None:
             pass
 
 
-def _wait_for_health(port: int, timeout_sec: float = 20.0) -> bool:
-    deadline = time.time() + timeout_sec
-    url = f"http://127.0.0.1:{int(port)}/api/health"
-    while time.time() < deadline:
+def _bind_loopback(port: int | None, host: str = "127.0.0.1") -> socket.socket:
+    if host not in {"127.0.0.1", "localhost"}:
+        raise ValueError("桌面服务仅监听 127.0.0.1")
+    if port is not None and (type(port) is not int or not 0 <= port <= 65535):
+        raise ValueError("无效的本地端口")
+    for number in range(8765, 8776) if port is None else (port,):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
-            with urllib.request.urlopen(url, timeout=1.0) as resp:
-                if resp.status == 200:
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            sock.bind(("127.0.0.1", number))
+            return sock
+        except OSError:
+            sock.close()
+            if port is not None:
+                raise RuntimeError(f"本机端口 {port} 已占用或不可用") from None
+    raise RuntimeError("8765 至 8775 没有可用的本机端口")
+
+
+def _lock_file(stack: ExitStack, path: Path) -> None:
+    stream = stack.enter_context(_checked(path).open("a+b"))
+    stream.seek(0)
+    try:
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(stream, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise RuntimeError("此工作区或台账已有服务运行，请从原实例打开") from None
+
+
+@contextmanager
+def _workspace_lock():
+    """桌面与无窗口模式共用进程锁。进程关闭后自动释放，保留锁文件避免抢锁竞态。"""
+    from app.config import get_db_path, get_settings
+
+    root = _data_root()
+    root.mkdir(parents=True, exist_ok=True)
+    with ExitStack() as stack:
+        _lock_file(stack, root / ".fleet-runtime.lock")
+        cfg = get_settings()
+        paths = {_checked(get_db_path(cfg))}
+        if cfg.fleet_db_path:
+            paths.add(_checked(Path(cfg.fleet_db_path)))
+        for db in sorted(paths):
+            db.parent.mkdir(parents=True, exist_ok=True)
+            _lock_file(stack, db.with_name(db.name + ".runtime.lock"))
+        # 正在运行的旧版没有文件锁，避免覆盖同一数据目录的活跃端口记录。
+        marker = _checked(root / "runtime_port.json")
+        if marker.is_file():
+            try:
+                state = json.loads(marker.read_text("utf-8"))
+                port = state["port"]
+                if (type(port) is int and 1 <= port <= 65535
+                        and state.get("url") == f"http://127.0.0.1:{port}/"):
+                    with socket.create_connection(("127.0.0.1", port), timeout=1):
+                        raise RuntimeError("当前数据目录的原服务仍在监听，请先核对已运行的客户端")
+            except (OSError, KeyError, TypeError, ValueError):
+                pass
+        yield
+
+
+def _wait_for_health(port: int, server: Any, thread: threading.Thread, timeout_sec: float = 75) -> bool:
+    deadline = time.monotonic() + timeout_sec
+    while thread.is_alive() and time.monotonic() < deadline:
+        if server.started:
+            connection = http.client.HTTPConnection("127.0.0.1", port, timeout=1)
+            try:
+                connection.request("GET", "/api/health")
+                response = connection.getresponse()
+                if (response.status == 200 and json.loads(response.read(256)) ==
+                        {"service": "notebooklm-fleet", "status": "ok"} and thread.is_alive()):
                     return True
-        except (OSError, urllib.error.URLError):
-            time.sleep(0.15)
+            except (OSError, ValueError, http.client.HTTPException):
+                pass
+            finally:
+                connection.close()
+        time.sleep(0.15)
     return False
 
 
@@ -270,24 +419,31 @@ class DesktopController:
         # 服务在 WebView2 窗口循环退出后统一收尾，避免与仍在提交的本地请求竞争。
 
 
-def _start_uvicorn_background(port: int, host: str = "127.0.0.1") -> tuple[Any, threading.Thread, Any]:
-    import uvicorn
+@contextmanager
+def _backend(port: int | None, host: str = "127.0.0.1"):
+    # Uvicorn 默认先运行 lifespan 再绑定端口。预先独占套接字，避免启动冲突时恢复或派发任务。
+    with _bind_loopback(port, host) as listener, _workspace_lock():
+        import uvicorn
+        from app.main import app as fastapi_app
 
-    from app.main import app as fastapi_app
-
-    fastapi_app.state.bound_port = port
-    config = uvicorn.Config(
-        fastapi_app,
-        host=host or "127.0.0.1",
-        port=int(port),
-        log_config=None,
-        access_log=False,
-        timeout_graceful_shutdown=10,
-    )
-    server = uvicorn.Server(config)
-    thread = threading.Thread(target=server.run, name="uvicorn-server", daemon=True)
-    thread.start()
-    return server, thread, fastapi_app
+        chosen = listener.getsockname()[1]
+        fastapi_app.state.bound_port = chosen
+        config = uvicorn.Config(fastapi_app, host="127.0.0.1", port=chosen, workers=1,
+                                proxy_headers=False, log_config=None, access_log=False,
+                                timeout_graceful_shutdown=10)
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [listener]},
+                                  name="uvicorn-server", daemon=True)
+        thread.start()
+        try:
+            if not _wait_for_health(chosen, server, thread):
+                raise RuntimeError("本次启动的本机服务未就绪")
+            _write_runtime_port(chosen)
+            yield f"http://127.0.0.1:{chosen}", server, thread, fastapi_app
+        finally:
+            server.should_exit = True
+            thread.join(timeout=15)
+            _remove_runtime_port()
 
 
 def _open_hub_folder_sync() -> None:
@@ -324,6 +480,10 @@ def _start_tray_background(controller: DesktopController) -> bool:
                 "打开主控台窗口",
                 lambda _icon, _item: controller.show_main_window(),
                 default=True,
+            ),
+            pystray.MenuItem(
+                "知识工作区",
+                lambda _icon, _item: controller.show_main_window(_landing(knowledge=True)),
             ),
             pystray.MenuItem(
                 "网盘互通 (百度 ⇄ Google)",
@@ -368,62 +528,61 @@ def _start_tray_background(controller: DesktopController) -> bool:
         return False
 
 
-def _launch_browser_app_fallback(base_url: str, controller: DesktopController) -> None:
+def _launch_browser_app_fallback(target: str, controller: DesktopController) -> None:
     from app.adapters.browser_takeover import find_chrome_executable, find_edge_executable
     import subprocess
 
     exe = find_edge_executable() or find_chrome_executable()
     if exe is not None:
         from app.core.maintenance import directory
-        flags = [f"--app={base_url}/", "--window-size=1400,900", "--no-first-run", "--no-default-browser-check",
+        flags = [f"--app={target}", "--window-size=1400,900", "--no-first-run", "--no-default-browser-check",
                  f"--user-data-dir={directory('desktop_fallback')}"]
         subprocess.Popen([str(exe), *flags])
     else:
-        webbrowser.open(base_url + "/")
+        webbrowser.open(target)
 
     while not controller.shutdown_requested and controller.server.started:
         time.sleep(0.5)
 
 
-def _run_server_only(port: int | None, no_browser: bool, host: str = "127.0.0.1") -> int:
+def _run_server_only(port: int | None, no_browser: bool, host: str = "127.0.0.1",
+                     *, knowledge: bool = False) -> int:
     _configure_logging()
-    chosen_port = int(port) if port else find_available_port(8765, 8775)
-    bind_host = (host or "127.0.0.1").strip() or "127.0.0.1"
-    server, thread, _ = _start_uvicorn_background(chosen_port, host=bind_host)
-    if not _wait_for_health(chosen_port, timeout_sec=75.0):
-        logger.error("Embedded server failed to respond on port %s", chosen_port)
-        server.should_exit = True
-        return 1
-    _write_runtime_port(chosen_port)
-    if not no_browser:
-        webbrowser.open(f"http://127.0.0.1:{chosen_port}/")
     try:
-        while thread.is_alive():
-            thread.join(timeout=0.5)
-    except KeyboardInterrupt:
-        server.should_exit = True
-        thread.join(timeout=5.0)
-    finally:
-        _remove_runtime_port()
+        with _backend(port, host) as (base_url, _server, thread, _app):
+            target = base_url + _landing(knowledge=knowledge)
+            logger.info("本机工作区已就绪 %s", target)
+            if not no_browser:
+                webbrowser.open(target)
+            try:
+                while thread.is_alive():
+                    thread.join(timeout=0.5)
+            except KeyboardInterrupt:
+                pass
+    except (OSError, RuntimeError, ValueError) as exc:
+        logger.error("本机服务启动失败 %s", exc)
+        return 1
     return 0
 
 
-def _run_desktop_gui(port: int | None, *, setup_browser: bool = False) -> int:
+def _run_desktop_gui(port: int | None, *, setup_browser: bool = False, knowledge: bool = False) -> int:
     _configure_logging()
-    mutex_handle = _acquire_single_instance_mutex(setup_browser)
-    if mutex_handle is False:
-        return 0
-
-    chosen_port = int(port) if port else find_available_port(8765, 8775)
-    base_url = f"http://127.0.0.1:{chosen_port}"
-    server, thread, fastapi_app = _start_uvicorn_background(chosen_port)
-    if not _wait_for_health(chosen_port, timeout_sec=75.0):
-        logger.error("Embedded backend failed to become healthy on %s", base_url)
-        server.should_exit = True
-        _release_mutex(mutex_handle)
+    handle = None
+    try:
+        handle = _acquire_single_instance_mutex(setup_browser, knowledge)
+        if handle is False:
+            return 0
+        with _backend(port) as (base_url, server, _thread, fastapi_app):
+            path = _landing(setup_browser=setup_browser, knowledge=knowledge)
+            return _show_desktop(base_url, path, server, fastapi_app)
+    except (OSError, RuntimeError, ValueError) as exc:
+        logger.error("桌面实例启动失败 %s", exc)
         return 1
+    finally:
+        _release_mutex(handle)
 
-    _write_runtime_port(chosen_port)
+
+def _show_desktop(base_url: str, path: str, server: Any, fastapi_app: Any) -> int:
     controller = DesktopController(base_url=base_url, server=server)
     fastapi_app.state.desktop_controller = controller
     import asyncio
@@ -445,7 +604,7 @@ def _run_desktop_gui(port: int | None, *, setup_browser: bool = False) -> int:
         webview.settings["ALLOW_FILE_URLS"] = False
         main_win = webview.create_window(
             title=f"NotebookLM-Fleet v{__version__} · 桌面工作区",
-            url=f"{base_url}/?tab=panelLedger&connect=1" if setup_browser else f"{base_url}/",
+            url=base_url + path,
             width=1440,
             height=900,
             min_size=(1100, 720),
@@ -478,14 +637,10 @@ def _run_desktop_gui(port: int | None, *, setup_browser: bool = False) -> int:
         if os.environ.get("FLEET_NO_BROWSER_FALLBACK") == "1":
             return 1
         if not controller.shutdown_requested:
-            _launch_browser_app_fallback(base_url, controller)
+            _launch_browser_app_fallback(base_url + path, controller)
     finally:
         controller.shutdown_all()
         fastapi_app.state.desktop_controller = None
-        server.should_exit = True
-        thread.join(timeout=15.0)
-        _remove_runtime_port()
-        _release_mutex(mutex_handle)
     return 0
 
 
@@ -493,12 +648,11 @@ def main(argv: list[str] | None = None) -> int:
     multiprocessing.freeze_support()
     from app.core.net_env import configure_network
 
-    if is_frozen():
-        from app.config import get_data_dir
-        os.environ.setdefault("NOTEBOOKLM_HOME", str(get_data_dir() / "notebooklm"))
-        runtime_temp = get_data_dir() / "tmp"
-        runtime_temp.mkdir(parents=True, exist_ok=True)
-        os.environ["TEMP"] = os.environ["TMP"] = str(runtime_temp)
+    try:
+        _configure_runtime()
+    except (OSError, ValueError) as exc:
+        logger.error("本机环境不可用 %s", exc)
+        return 1
     configure_network()
     args_list = list(sys.argv[1:] if argv is None else argv)
 
@@ -508,30 +662,34 @@ def main(argv: list[str] | None = None) -> int:
         mcp.run()
         return 0
 
-    if args_list and args_list[0] == "--nlm-login":
-        profile = args_list[1] if len(args_list) > 1 else "ultra-1"
-        browser = args_list[2] if len(args_list) > 2 else "chrome"
-        from notebooklm.notebooklm_cli import main as nlm_main
+    if args_list and args_list[0] in {"--nlm-login", "--nlm-cli"}:
+        # notebooklm-py 0.8.6 exposes a zero-argument main(). Use the public
+        # Click command's argument interface rather than passing a list to main.
+        from notebooklm.notebooklm_cli import cli as nlm_cli
 
-        return int(nlm_main(["-p", profile, "login", "--browser", browser]) or 0)
-
-    if args_list and args_list[0] == "--nlm-cli":
-        from notebooklm.notebooklm_cli import main as nlm_main
-
-        return int(nlm_main(args_list[1:]) or 0)
+        if args_list[0] == "--nlm-login":
+            if len(args_list) != 3 or args_list[2] not in {"chrome", "msedge", "edge"}:
+                raise SystemExit("请指定本机配置名和浏览器")
+            channel = "msedge" if args_list[2] == "edge" else args_list[2]
+            cli_args = ["-p", args_list[1], "login", "--browser", channel, "--browser-timeout", "900"]
+        else:
+            cli_args = args_list[1:]
+        return int(nlm_cli.main(args=cli_args, prog_name="notebooklm", standalone_mode=False) or 0)
 
     parser = argparse.ArgumentParser(description="NotebookLM-Fleet Desktop Launcher")
     parser.add_argument("--server-only", action="store_true", help="Run headless FastAPI backend without desktop window")
-    parser.add_argument("--host", type=str, default="127.0.0.1", help="Bind host in --server-only mode (e.g. 0.0.0.0 for LAN)")
-    parser.add_argument("--port", type=int, default=None, help="Bind local TCP port (default auto-probe from 8765)")
+    parser.add_argument("--host", type=str, default="127.0.0.1", choices=("127.0.0.1", "localhost"), help="仅支持本机回环地址")
+    parser.add_argument("--port", type=int, default=None, help="默认查找 8765 至 8775，0 由系统分配临时端口")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open browser in --server-only mode")
-    parser.add_argument("--setup-browser", action="store_true", help="打开 Edge 和 Chrome 扩展配置向导")
+    launch = parser.add_mutually_exclusive_group()
+    launch.add_argument("--knowledge", action="store_true", help="直接进入知识工作区")
+    launch.add_argument("--setup-browser", action="store_true", help="打开 Edge 和 Chrome 扩展配置向导")
     parser.add_argument("--version", action="version", version=f"NotebookLM-Fleet v{__version__}")
     parsed, _unknown = parser.parse_known_args(args_list)
 
     if parsed.server_only:
-        return _run_server_only(parsed.port, parsed.no_browser, host=parsed.host)
-    return _run_desktop_gui(parsed.port, setup_browser=parsed.setup_browser)
+        return _run_server_only(parsed.port, parsed.no_browser, host=parsed.host, knowledge=parsed.knowledge)
+    return _run_desktop_gui(parsed.port, setup_browser=parsed.setup_browser, knowledge=parsed.knowledge)
 
 
 if __name__ == "__main__":

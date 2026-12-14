@@ -29,7 +29,7 @@ from PyInstaller.utils.win32.versioninfo import (
 
 version = runpy.run_path(str(ROOT / "app" / "__init__.py"))["__version__"]
 assert version == tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
-assert json.loads((ROOT / "browser_extension/manifest.json").read_text("utf-8"))["version"] == "2.0.0"
+assert json.loads((ROOT / "browser_extension/manifest.json").read_text("utf-8"))["version"] == "2.1.0"
 parts = tuple(int(n) for n in version.split(".")) + (0,)
 win_version = VSVersionInfo(
     ffi=FixedFileInfo(filevers=parts, prodvers=parts, mask=0x3F, flags=0x0, OS=0x40004,
@@ -48,7 +48,9 @@ win_version = VSVersionInfo(
     ],
 )
 
-datas = [
+# 一份离线锁决定需要封装的模块和原生 Web 资源。内容漂移时在构建前停止。
+core_assets, core_modules = runpy.run_path(str(ROOT / "scripts/vendor_fleet_core.py"))["bundle"](ROOT)
+datas = [(str(ROOT / name), Path(name).parent.as_posix()) for name in core_assets] + [
     (str(ROOT / "web"), "web"),
     (str(ROOT / "docs" / "learn"), "docs/learn"),
     (str(ROOT / "browser_extension"), "browser_extension"),
@@ -60,6 +62,7 @@ datas = [
 ]
 binaries = []
 hiddenimports = [
+    *core_modules,
     "uvicorn.logging",
     "uvicorn.loops",
     "uvicorn.loops.auto",

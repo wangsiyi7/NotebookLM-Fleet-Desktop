@@ -164,6 +164,8 @@ def _strategy(settings: dict, strategy: str | None) -> str:
 
 
 def _actions(names: list[str]) -> None:
+    from .knowledge_studio import require_creation
+    require_creation(names)
     if len(set(names)) != len(names) or not set(names) <= STUDIO_TASKS or len(names) > SLOT_LIMIT:
         raise HTTPException(422, "请选择至多 6 种不同的 API 生成类型，漫画和交互站请使用原生 Studio")
 
