@@ -1,0 +1,6 @@
+# 保持下载脚本和发布资源在不同 Git 换行配置下字节一致。
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.isl -text
+app/core/colab_bridge.py -text

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>Studio 助手</title>
+
+<style>
+:root{font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;color-scheme:light;--txt:#213731;--mut:#62716b;--bg:#f6f6f1;--surface:#fffefa;--line:#dde3dc;--a:#126c58}
+:root[data-theme="obsidian"]{color-scheme:dark;--txt:#e4edeb;--mut:#abbbb9;--bg:#161d21;--surface:#20292c;--line:#353f40;--a:#7adbbe}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);border-right:1px solid var(--line);min-height:100vh;font-size:1rem}
+main{padding:19px 16px}h1{font-size:1.25rem;line-height:1.5;margin:8px 0;overflow-wrap:anywhere}h2{font-size:1rem;margin:21px 0 8px}
+p{margin:6px 0;overflow-wrap:anywhere}small,#message,li{color:var(--mut);font-size:.88rem}
+aside{position:sticky;bottom:0;padding:8px 16px;background:var(--bg);border-top:1px solid var(--line)}
+b,#quota{color:var(--a);font-variant-numeric:tabular-nums}#quota{font-size:1.63rem;letter-spacing:-.5px;font-weight:650}
+#message.error{color:light-dark(#a33621,#f89d85)}
+select,button,textarea{border:1px solid var(--line);border-radius:9px;background:var(--surface);font:inherit;color:inherit;padding:7px 10px;max-width:100%}
+button{cursor:pointer;min-height:36px;font-size:.92rem}button:disabled{opacity:.55;cursor:wait}button:hover,select:hover{border-color:var(--a)}
+textarea{margin:8px 0;resize:vertical;display:block;min-height:120px;width:100%;font-size:.94rem}
+select{width:100%}button.primary{background:#146955;border-color:transparent;color:#fff;width:100%;font-weight:550}
+.row{display:flex;gap:6px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#sources{padding:0 0 0 22px;margin:0;max-height:182px;overflow:auto}li{padding-block:3px;overflow-wrap:anywhere}
+header{padding:12px;border-radius:12px;background:var(--surface);border:1px solid var(--line)}
+progress{display:block;width:100%;height:7px;accent-color:var(--a);margin:6px 0}
+</style></head>
+<body><main>
+<b>Studio 助手</b><h1 id="title">正在连接工作区…</h1><p id="identity"></p>
+<p id="domain"></p>
+<header><small>5 小时余量</small><div class="row"><span id="quota">—</span><button data-op="poll">测额</button></div>
+<progress id="meter" max="100" aria-label="5 小时余量"></progress><small id="delta"></small></header>
+<h2>提示词</h2><select id="template" aria-label="选择模板"><option>漫画分镜</option><option>电影级视频</option><option>交互站</option></select>
+<textarea id="prompt" rows="5" aria-label="编辑提示词"></textarea><button class="primary" data-op="copy">复制提示词</button>
+<h2 id="heading">笔记本来源</h2><ol id="sources"></ol>
+<h2>云端成品</h2><small>核对从打开本窗起新增的已完成产物。仅登记观察结果，不推定生成账号或费用。</small>
+<div class="row" style="margin-top:9px"><button data-op="record">核对并记入审计</button><button data-op="reload">返回原笔记本</button></div>
+</main><aside><p id="message" role="status">此账号使用独立本机配置。首次打开请在右侧选择对应账号登录。</p></aside>
+<script>
+const $=id=>document.getElementById(id);
+const session=new URL(location.href).searchParams.get("session");
+const root="/api/studio-sessions/"+encodeURIComponent(session);
+const samples=["用 6–8 格漫画解释来源中的核心问题。每格保留一个动作、一句短对白。让主角先提出常见误解，再通过可视化证据找到答案。","请全程使用简体中文旁白与字幕。\n用一段具体的日常情境开场，以近景展示关键细节，接着用连续的因果镜头解释证据，结尾回扣开场。","围绕一个核心问题搭建交互站。先列出来源与适用范围，再提供可以切换的案例对照和自测，最后整理进一步阅读。"];
+const percent=n=>n==null?"未测":Number(n).toFixed(2)+"%";
+const info=(str,err=false)=>{$("message").textContent=str;$("message").classList.toggle("error",err);};
+$("prompt").value=samples[0];
+$("template").addEventListener("change",e=>{$("prompt").value=samples[e.target.selectedIndex];});
+let pending=false,loaded=false;
+async function refresh(op=""){
+  if(!op && pending)return;
+  if(op==="record")info("正在核对新增产物…");
+  while(pending)await new Promise(r=>setTimeout(r,80));
+  pending=true;
+  try{
+    if(op==="copy"){
+      if(!$("prompt").value.trim())throw Error("请先填写提示词");
+      await navigator.clipboard.writeText($("prompt").value);
+      return info("已复制，可粘贴到右侧工作区。");
+    }
+    const r=await fetch(root+(op?"/"+op:""),op?{method:"POST"}:{cache:"no-store"});
+    const x=await r.json();
+    if(!r.ok)throw Error(x.detail || "无法读取工作区");
+    $("title").textContent=x.title;
+    $("identity").textContent=x.account.alias+" · "+x.account.email;
+    $("domain").textContent=x.error || (x.blocked?"已拦截非工作区地址":x.host==="accounts.google.com"?"请在右侧登录此账号":x.host||"正在启动独立浏览器…");
+    $("quota").textContent=percent(x.account.five_hour_remaining_pct);
+    if(x.account.five_hour_remaining_pct!=null)$("meter").value=x.account.five_hour_remaining_pct;
+    else $("meter").removeAttribute("value");
+    $("delta").textContent="开启时 "+percent(x.initial_remaining)+" · 周余量 "+percent(x.account.weekly_remaining_pct);
+    if(!loaded){
+      loaded=true;
+      $("heading").textContent="笔记本来源 · "+x.sources.length;
+      $("sources").replaceChildren(...x.sources.map(v=>{const li=document.createElement("li");li.textContent=v.title;return li;}));
+    }
+    if(op==="record")info("已登记 "+x.recorded+" 份新增成品。");
+    if(op==="poll")info("已更新用量 · "+x.account.quota_captured_at);
+    if(op==="reload")info("已请求打开原笔记本。");
+    document.body.dataset.ready="yes";
+  }catch(e){info(e.message,true);}
+  finally{pending=false;}
+}
+document.querySelectorAll("button").forEach(b=>b.addEventListener("click",async()=>{b.disabled=true;try{await refresh(b.dataset.op);}finally{b.disabled=false;}}));
+async function preferences(){
+  const r=await fetch("/api/settings");if(!r.ok)return;
+  const s=(await r.json()).settings;
+  document.documentElement.dataset.theme=s.theme_mode==="system"?(matchMedia("(prefers-color-scheme:dark)").matches?"obsidian":"atelier"):s.theme_mode;
+  document.documentElement.style.fontSize=14*Number(s.font_scale||100)/100+"px";
+}
+preferences();refresh();setInterval(()=>{if(!document.hidden)refresh();},6500);
+setInterval(()=>{if(!document.hidden && !pending){preferences();refresh("poll");}},120000);
+</script></body></html>

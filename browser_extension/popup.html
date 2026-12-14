@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>NotebookLM-Fleet 账号同步</title>
+  <style>
+    :root {
+      --bg: oklch(0.16 0.015 258);
+      --surface: oklch(0.22 0.018 258);
+      --elevated: oklch(0.27 0.020 258);
+      --border: color-mix(in oklch, oklch(0.88 0.02 255) 14%, transparent);
+      --text: oklch(0.95 0.012 255);
+      --muted: oklch(0.72 0.02 255);
+      --accent: oklch(0.72 0.16 245);
+      --ok: oklch(0.76 0.16 152);
+      --err: oklch(0.70 0.17 22);
+    }
+    * { box-sizing: border-box; }
+    body {
+      width: 330px;
+      margin: 0;
+      padding: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    h1 { font-size: 14px; margin: 0; font-weight: 700; }
+    .badge {
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: color-mix(in oklch, var(--ok) 18%, transparent);
+      color: var(--ok);
+    }
+    .sub { font-size: 11px; color: var(--muted); margin: 0 0 12px; }
+    .big-btn {
+      width: 100%;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: none;
+      background: var(--accent);
+      color: oklch(0.14 0.02 255);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity .15s ease;
+    }
+    .big-btn:disabled { opacity: 0.6; cursor: wait; }
+    .status {
+      margin-top: 10px;
+      font-size: 12px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      word-break: break-word;
+    }
+    .status.ok { border-color: color-mix(in oklch, var(--ok) 45%, transparent); color: var(--ok); }
+    .status.err { border-color: color-mix(in oklch, var(--err) 45%, transparent); color: var(--err); }
+    .acct-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .acct-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .acct-email { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 195px; }
+    .tag { font-size: 11px; color: var(--muted); flex-shrink: 0; }
+    .tag.ok { color: var(--ok); font-weight: 600; }
+    details {
+      margin-top: 10px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    details summary { cursor: pointer; user-select: none; }
+    .adv {
+      margin-top: 8px;
+      padding: 8px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .adv input {
+      width: 100%;
+      margin-top: 4px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--text);
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <h1>NotebookLM Fleet</h1>
+    <span class="badge">v2.0.0</span>
+  </div>
+  <p class="sub">将当前浏览器的 NotebookLM 邮箱与槽位同步到本机。登录凭证保留在浏览器内。</p>
+  <button id="syncBtn" class="big-btn" type="button">扫描并同步账号</button>
+
+  <div id="statusBox" class="status" aria-live="polite">正在连接本机 Fleet...</div>
+
+  <div id="acctList" class="acct-list"></div>
+
+  <div class="adv">
+    <label><input style="width:auto;vertical-align:middle;margin:0 4px" type="checkbox" id="automatic">自动同步 · 每 <span id="period">15 分钟</span></label>
+    <div class="sub" style="margin:6px 0 0" id="endpoint">自动查找本机服务</div>
+  </div>
+  <script src="discovery.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

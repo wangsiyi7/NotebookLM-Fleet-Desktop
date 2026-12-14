@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>内嵌 Edge 检查</title>
+<link rel="stylesheet" href="/static/desktop.css">
+<style>
+  body.fleet-notebook{padding:24px 18px;background:var(--rail-bg)}
+  h1{font-size:21px;font-weight:650;margin:12px 0 16px}
+  p{font-size:13px;color:var(--muted);margin:8px 0 16px}
+  b{font-size:13px}
+  .fleet-block{padding:16px;margin:18px 0}
+  #status{color:var(--accent);font-size:15px}
+  #destination{overflow-wrap:anywhere;margin-bottom:0}
+</style>
+</head>
+<body class="fleet-notebook">
+  <b>NotebookLM Fleet</b>
+  <h1>内嵌 Edge 检查</h1>
+  <section class="fleet-block" role="status">
+    <b id="status">正在启动 WebView2…</b>
+    <p id="destination">等待加载 NotebookLM</p>
+  </section>
+  <p>右侧使用单独的临时浏览会话。出现 Google 登录页或 NotebookLM 首页即代表页面可访问，无需登录。</p>
+  <p>此检查不读取账号、授权或生成内容。完成后可关闭本窗口。</p>
+<script>
+const label=document.getElementById("status"),detail=document.getElementById("destination");
+const media=matchMedia("(prefers-color-scheme: dark)");
+function theme(){
+  const prefs=JSON.parse(localStorage.getItem("fleet_appearance")||"{}");
+  document.documentElement.dataset.theme=prefs.theme_mode&&prefs.theme_mode!=="system"
+    ?prefs.theme_mode:media.matches?"obsidian":"atelier";
+}
+theme();media.onchange=theme;addEventListener("storage",theme);
+async function refresh(){
+  try{
+    const res=await fetch("/api/system/webview-test",{cache:"no-store"});
+    if(!res.ok)throw Error();
+    const state=await res.json();
+    label.textContent=state.error|| (state.blocked?"已阻止非受信任的地址":state.loaded?"网页已载入":state.ready?"正在连接…":"正在启动 WebView2…");
+    detail.textContent=state.host||"等待连接";
+  }catch{
+    label.textContent="无法获取本机检测状态";
+  }
+  setTimeout(refresh,2500);
+}
+refresh();
+</script>
+</body></html>
+

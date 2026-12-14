@@ -1,0 +1,1006 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="atelier">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NotebookLM Fleet · 桌面工作区</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23136f63'/%3E%3Ctext x='50%25' y='55%25' dominant-baseline='middle' text-anchor='middle' fill='white' font-size='32' font-family='serif'%3EN%3C/text%3E%3C/svg%3E">
+<script>(function(){try{var t=localStorage.getItem("fleet_theme");if(t==="obsidian"||t==="atelier")document.documentElement.dataset.theme=t;}catch(e){}})();</script>
+  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/collaboration.css">
+  <link rel="stylesheet" href="/static/desktop.css">
+</head>
+<body class="fleet-shell">
+  <aside class="fleet-rail" id="fleetRail" aria-label="主导航">
+    <div class="fleet-sign">
+      <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="11" fill="currentColor"/>
+        <g stroke="#fcfffd" stroke-width="2.1" fill="none" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 23.5v-9l10-5.6 10 5.6-10 5.7-6-3.4"/><path d="m12 21.2 6 3.4 10-5.7M12 25.6l6 3.4 10-5.7"/>
+        </g>
+      </svg>
+      <span>NotebookLM <b>Fleet</b></span>
+    </div>
+    <nav>
+      <button class="tab active" data-panel="panelDash" title="额度雷达"><span data-icon="radar"></span><span>额度雷达</span></button>
+      <button class="tab" data-panel="panelLedger" title="账号与同步"><span data-icon="users"></span><span>账号与同步</span><small id="navAccts"></small></button>
+      <button class="tab" data-panel="panelNotebooks" title="笔记本与 Studio 工坊"><span data-icon="book"></span><span>笔记本与 Studio</span><small id="tabNbCount"></small></button>
+      <button class="tab" data-panel="panelTasks" title="调度队列与审计"><span data-icon="queue"></span><span>队列与审计</span><small id="navTasks"></small></button>
+      <button class="tab" data-panel="panelTools" title="云盘与扩展工具"><span data-icon="grid"></span><span>云盘与工具</span></button>
+    </nav>
+    <div id="railQuick">
+      <span class="rail-label">快捷操作</span>
+      <button onclick="openCollaboration()" title="跨号协作"><span data-icon="spark"></span><span>借额度生成</span></button>
+      <button onclick="switchTab('panelWorkspace')" title="工作目录与选材篮"><span data-icon="folder"></span><span>选材篮</span></button>
+    </div>
+    <div class="rail-bottom">
+      <div id="railState"><i></i><span id="connBadge" class="save">正在连接…</span></div>
+      <button class="tab" data-panel="panelSettings" title="系统设置 (Ctrl+,)"><span data-icon="settings"></span><span>系统设置</span><kbd>Ctrl ,</kbd></button>
+    </div>
+  </aside>
+  <header class="fleet-header">
+    <button class="rail-toggle flat-icon" id="toggleNav" aria-label="收起或展开导航" title="收起或展开导航"><span data-icon="sidebar"></span></button>
+    <button class="command-open" id="openCommand" title="搜索笔记本、账号与操作"><span data-icon="search"></span><span>搜索笔记本、账号与操作</span><kbd>Ctrl K</kbd></button>
+    <div class="head-spacer"></div>
+    <button class="flat-icon" id="btnThemeToggle" aria-label="切换浅色或深色主题" title="切换浅色或深色主题"><span data-icon="moon"></span></button>
+    <button class="flat-icon" id="partialRefresh" aria-label="刷新当前页面" title="局部刷新 (F5)"><span data-icon="refresh"></span></button>
+    <button class="btn primary" id="topCollaboration" onclick="openCollaboration()"><span data-icon="spark"></span>协作 Studio</button>
+  </header>
+  <div class="shell">
+  <main class="main-pane" id="mainPane">
+    <div class="fleet-heading">
+      <div><h1 id="pageTitle">额度雷达</h1><p id="pageHint">正在读取本机台账…</p></div>
+      <div class="page-actions" id="pageActions"></div>
+    </div>
+    <div id="fleetNotice" role="status" hidden></div>
+    <nav class="tool-tabs" id="toolTabs" hidden aria-label="扩展工具">
+      <button class="tab" data-panel="panelTools">全部工具</button>
+      <button class="tab" data-panel="panelWorkspace">选材篮</button>
+      <button class="tab" data-panel="panelDrive">云盘中枢</button>
+      <button class="tab" data-panel="panelBridge">网盘互通 <span id="tabBridgeCount"></span></button>
+      <button class="tab" data-panel="panelColab">Colab 直传 <span id="tabColabCount"></span></button>
+      <button class="tab" data-panel="panelLab">API 与 MCP</button>
+      <button class="tab" data-panel="panelTopics">主题批量</button>
+    </nav>
+    <section class="panel show" id="panelDash">
+      <div id="radarOverview" aria-live="polite"><div class="fleet-loading"></div></div>
+      <div class="fleet-block" id="radarMatrix">
+        <div class="block-head"><div><h2>账号水位</h2><span id="onlineSummary" class="sub"></span></div>
+        <select id="radarFilter" aria-label="筛选账号"><option value="all">全部账号</option><option value="soon">即将刷新</option><option value="ok">已授权</option><option value="warn">待处理</option></select></div>
+        <div id="acctCards"></div>
+      </div>
+      <div id="dashKeepaliveBanner" hidden></div>
+    </section>
+    <section class="panel" id="panelTools"><div id="toolsCatalog" class="tools-catalog"></div></section>
+    <section class="panel" id="panelWorkspace">
+  <aside class="sidebar" id="wsSidebar">
+    <div class="sb-head">
+      <div class="sb-title">
+        <span>📂 工作目录与云盘浏览器</span>
+        <div style="display:flex;gap:4px">
+
+          <button class="btn sm" onclick="loadWorkspaceTree()">刷新</button>
+        </div>
+      </div>
+      <div class="root-pills" id="wsRootPills">
+        <button class="root-pill active" data-root="workspace" onclick="switchWsRoot('workspace')" title="本地工作根目录">工作目录</button>
+        <button class="root-pill" data-root="drive_library" onclick="switchWsRoot('drive_library')" title="云盘资料库根目录">云盘资料库</button>
+        <button class="root-pill" data-root="drive_hub" onclick="switchWsRoot('drive_hub')" title="NLM_Hub 中枢归档目录">NLM_Hub</button>
+      </div>
+      <div class="sb-search">
+        <input id="wsSearch" placeholder="搜索当前目录文件 (如 .md / .pdf)..." oninput="onWsSearchInput()">
+        <button class="btn sm" onclick="wsNavUp()" title="返回上一级">↑</button>
+      </div>
+      <div class="sb-crumb">
+        <span class="sb-crumb-path mono" id="wsBreadcrumb">加载中…</span>
+        <span style="display:inline-flex;gap:4px;white-space:nowrap">
+          <button class="link" onclick="selectAllWsFiles()" title="全选当前目录可见文件">全选</button>
+          <button class="link" onclick="revealCurrentWsDir()" title="在资源管理器中打开当前目录">打开</button>
+          <button class="link" onclick="switchWsRoot(STATE.ws.root)">根</button>
+        </span>
+      </div>
+    </div>
+    <div class="sb-list" id="wsList">
+      <div class="empty">正在加载工作目录…</div>
+    </div>
+    <div class="sb-basket">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <b style="font-size:12.5px">🧺 已选资料篮 (<span id="basketCount">0</span>)</b>
+        <button class="link danger" onclick="clearBasket()">清空</button>
+      </div>
+      <div class="basket-chips" id="basketChips"><span class="hint">勾选上方文件即可直接调取</span></div>
+      <button class="btn primary sm" onclick="sendBasketToLab()">⚡ 直接添加到笔记本 (官方API/MCP)</button>
+      <button class="btn sm" onclick="sendBasketToTopic()">📥 批量导入到学习主题</button>
+    </div>
+  </aside>
+    </section>
+
+    <!-- 1.5 Notebook Panorama & Studio Proportion Analytics -->
+    <section class="panel" id="panelNotebooks">
+      <div class="studio-hero" id="nbGlobalStudioBox" style="padding:10px 14px;margin-bottom:10px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+          <div>
+            <b style="font-size:13.5px">📊 全库 Studio 占比</b>
+            <span class="hint" id="nbGlobalScanHint" style="margin-left:6px">统计视频 / 音频 / 幻灯片 / 思维导图等构成占比</span>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn primary sm" id="btnNbSyncNow" onclick="syncAllNotebooks()">🔄 同步全部笔记本</button>
+            <button class="btn sm" id="btnScanMoreStudio" onclick="batchScanStudio(30)">📊 批量统计占比 (+30本)</button>
+          </div>
+        </div>
+        <div class="studio-stack" id="nbGlobalStack"></div>
+        <div class="studio-legend" id="nbGlobalLegend" style="margin-top:6px"><span class="hint">尚无已统计的 Studio 数据，点击右上角「批量统计占比」即可采集。</span></div>
+      </div>
+
+      <div class="toolbar">
+        <input type="search" id="nbSearchInput" placeholder="搜索笔记本、ID 或已同步来源标题" style="min-width:240px" oninput="onNbFilterChange()">
+        <button class="btn sm" onclick="selectNotebookPage()">选择本页</button>
+        <button class="btn sm" onclick="openCollaboration()">跨号借额度</button>
+        <button class="btn sm" onclick="notebookSelection.clear();renderNotebooks()">清空选择</button>
+        <button class="btn primary sm" id="nbGenerateBatch" disabled onclick="openNotebookBatch()">批量生成（0）</button>
+        <button class="btn sm" id="nbResearch" disabled onclick="openNotebookResearch()">联网检索</button>
+        <button class="btn sm" id="nbBrowser" disabled onclick="openFleetBrowser(this)">切换专属浏览器</button>
+        <select id="nbAcctFilter" onchange="onNbFilterChange()"><option value="">全部账号</option></select>
+        <select id="nbSortSelect" onchange="onNbFilterChange()">
+          <option value="recent">排序：已统计 / 最近同步优先</option>
+          <option value="artifacts">排序：Studio 产物数最多</option>
+          <option value="sources">排序：来源文档数最多</option>
+          <option value="title">排序：标题 A-Z</option>
+        </select>
+        <select id="nbLimitSelect" onchange="onNbLimitChange()" title="每页显示数量">
+          <option value="24">每页 24 条</option>
+          <option value="36" selected>每页 36 条</option>
+          <option value="72">每页 72 条</option>
+        </select>
+        <label class="check-inline"><input type="checkbox" id="nbOnlyStudio" onchange="onNbFilterChange()"> 仅看含 Studio 产物</label>
+        <label class="check-inline"><input type="checkbox" id="nbOnlyOwner" onchange="onNbFilterChange()"> 仅看我创建的</label>
+        <span class="pill p-blue" id="nbKindFilterChip" style="display:none"></span>
+        <div class="view-switch" style="margin-left:auto">
+          <button type="button" id="btnNbViewGrid" class="active" onclick="setNbViewMode('grid')">🗂️ 卡片</button>
+          <button type="button" id="btnNbViewList" onclick="setNbViewMode('list')">📋 列表</button>
+        </div>
+      </div>
+
+      <div class="nb-grid" id="notebooksGrid"></div>
+      <div class="nb-pager" id="nbPager" style="display:none">
+        <span id="nbPagerInfo">第 1 页</span>
+        <div style="display:flex;gap:6px">
+          <button class="btn sm" id="btnNbPrev" onclick="nbPageStep(-1)">← 上一页</button>
+          <button class="btn sm" id="btnNbNext" onclick="nbPageStep(1)">下一页 →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1.8 Bidirectional Cloud Bridge (Three-Engine: Local Streaming / Colab Ultra Zero-VPN / OpenList Relay) -->
+    <section class="panel" id="panelBridge">
+      <div class="two-col">
+        <div class="card-box">
+          <h3>
+            <span>☁️ 百度网盘状态与授权</span>
+            <span style="display:flex;gap:5px;align-items:center;flex-wrap:wrap">
+              <span class="pill p-gray" id="brDataPlanePill">数据面未测</span>
+              <span class="pill p-gray" id="brBaiduAuthPill">检查中…</span>
+            </span>
+          </h3>
+          <div class="hint" id="brBaiduQuotaText" style="margin-bottom:10px">点击下方按钮启动独立浏览器扫码登录，或粘贴 pan.baidu.com Cookie / cURL</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn primary sm" onclick="openBaiduBrowserLogin('chrome')">🚀 Chrome 扫码登录</button>
+            <button class="btn sm" onclick="openBaiduBrowserLogin('edge')">🌐 Edge 扫码登录</button>
+            <button class="btn sm" onclick="launchBaiduCmdLogin('chrome')">🖥️ CMD 扫码</button>
+            <a class="btn sm" href="/api/bridge/auth/login-script.cmd?browser=chrome" download style="text-decoration:none">📥 下载 CMD 脚本</a>
+            <button class="btn sm" onclick="syncBaiduCdp()">⚡ 同步浏览器登录态</button>
+            <button class="btn sm" onclick="openBaiduCookieModal()">📋 粘贴 cURL/Cookie</button>
+            <button class="btn sm" onclick="logoutBaidu()">退出百度账号</button>
+          </div>
+        </div>
+
+        <div class="card-box">
+          <h3>
+            <span>📂 Google 云盘挂载状态与目录</span>
+            <span class="pill p-gray" id="brGdriveStatusPill">检查中…</span>
+          </h3>
+          <div class="hint mono" id="brGdriveRootPath" style="margin-bottom:4px;word-break:break-all">—</div>
+          <div class="hint" id="brGdriveMountHint" style="margin-bottom:10px">支持自动探测本机 Google Drive for Desktop 盘符</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn primary sm" onclick="autoDetectGDrive(true)">🔍 自动探测并应用 Google 云盘</button>
+            <button class="btn sm" onclick="pickBridgeGdriveFolder()">📂 选择目标文件夹</button>
+            <button class="btn sm" onclick="revealGdriveRoot()">📁 资源管理器打开</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="brDataPlaneBanner" class="card-box" style="display:none"></div>
+
+      <div class="card-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <b style="font-size:13.5px">⇄ 三引擎迁移：</b>
+            <button class="btn primary sm" id="btnBaiduToGdrive" onclick="startBaiduToGDrive()">⚡ 本机 百度➔Google (<span id="brBaiduSelCount">0</span>)</button>
+            <button class="btn sm" id="btnGdriveToBaidu" onclick="startGDriveToBaidu()">⚡ 本机 Google➔百度 (<span id="brGdriveSelCount">0</span>)</button>
+            <button class="btn sm" style="border-color:#9a6b16;color:#8a5a00;background:#fffbf2" onclick="openColabBridgeModal('baidu_to_gdrive')">📓 Colab Ultra 迁移 (零VPN)</button>
+            <button class="btn sm" style="border-color:#9a6b16;color:#8a5a00;background:#fffbf2" onclick="openColabBridgeModal('gdrive_to_baidu')">📓 Colab 回传</button>
+            <button class="btn sm" onclick="switchTab('panelColab')">↗ 打开 Colab 独立模块</button>
+            <select id="brAutoTopicSel" style="padding:4px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px">
+              <option value="">迁移后仅同步（不自动入主题）</option>
+            </select>
+          </div>
+          <button class="btn sm" onclick="clearBridgeSelections()">清空双边勾选</button>
+        </div>
+        <details style="margin-top:8px">
+          <summary class="hint" style="cursor:pointer">⚙️ 目标路径 / 增量选项 / 本机绕过系统代理开关</summary>
+          <div class="form-grid" style="margin-top:8px">
+            <label>Google 云盘接收子目录（百度 ➔ Google）
+              <input type="text" id="brTargetGdriveSubdir" placeholder="百度网盘同步">
+            </label>
+            <label>百度网盘接收目录（Google ➔ 百度）
+              <input type="text" id="brTargetBaiduDir" placeholder="/NotebookLM_同步">
+            </label>
+            <div class="full" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding-top:2px">
+              <label class="check-inline"><input type="checkbox" id="brPreserveTree" checked> 保留原目录结构</label>
+              <label class="check-inline"><input type="checkbox" id="brSkipExisting" checked> 增量跳过已存在</label>
+              <label class="check-inline"><input type="checkbox" id="brDeleteAfter"> 迁移后删百度源文件</label>
+              <label class="check-inline"><input type="checkbox" id="brDirectConnect" checked onchange="toggleBaiduDirectConnect(this.checked)"> 本机直连百度 (绕过系统代理)</label>
+            </div>
+          </div>
+        </details>
+        <details id="brOpenlistDetails" style="margin-top:8px">
+          <summary class="hint" style="cursor:pointer;display:flex;align-items:center;gap:6px">
+            <span>🌐 引擎三 · OpenList 远端直传（VPS / NAS 24h 无人值守搬运）</span>
+            <span class="pill p-gray" id="brOpenlistStatusPill">未配置</span>
+          </summary>
+          <div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">
+            <div class="form-grid">
+              <label>OpenList 服务地址 (URL)<input type="text" id="olBaseUrl" placeholder="https://alist.example.com 或 http://127.0.0.1:5244"></label>
+              <label>Admin / API Token（可选加密存储）<input type="password" id="olToken" placeholder="粘贴 OpenList Token（留空保持已有）"></label>
+              <label>OpenList 内百度挂载路径<input type="text" id="olBaiduMount" placeholder="/baidu"></label>
+              <label>OpenList 内 Google 云盘挂载路径<input type="text" id="olGdriveMount" placeholder="/gdrive"></label>
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px">
+              <button class="btn primary sm" onclick="saveOpenlistConfig()">💾 保存并测试连通性</button>
+              <button class="btn sm" onclick="loadOpenlistStatus()">↻ 刷新远端队列</button>
+              <button class="btn sm" onclick="startOpenlistCopy('baidu_to_gdrive')">☁️ OpenList 百度 ➔ Google</button>
+              <button class="btn sm" onclick="startOpenlistCopy('gdrive_to_baidu')">☁️ OpenList Google ➔ 百度</button>
+            </div>
+            <div id="olTasksWrap" style="margin-top:8px"></div>
+            <pre class="code-pre" id="olRclonePre" style="display:none"></pre>
+          </div>
+        </details>
+      </div>
+
+      <div class="bridge-grid">
+        <div class="card-box">
+          <h3>
+            <span>📦 百度网盘目录</span>
+            <span style="display:flex;gap:5px;flex-wrap:wrap">
+              <button class="btn sm" onclick="navBaidu('/')">根目录</button>
+              <button class="btn sm" onclick="navBaiduUp()">上一级</button>
+              <button class="btn sm" onclick="mkdirBaidu()">＋ 新建</button>
+              <button class="btn sm" onclick="loadBaiduFiles()">刷新</button>
+            </span>
+          </h3>
+          <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center;flex-wrap:wrap">
+            <span class="hint mono" id="brBaiduPathLabel" style="flex:1;min-width:120px">/</span>
+            <input type="search" id="brBaiduSearch" placeholder="搜索百度网盘关键词..." style="padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px">
+            <button class="btn sm" onclick="searchBaiduFiles()">搜索</button>
+          </div>
+          <div class="tablebox bridge-scroll">
+            <table style="min-width:420px">
+              <thead><tr><th style="width:32px">选</th><th>名称</th><th class="num">大小</th></tr></thead>
+              <tbody id="brBaiduBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card-box">
+          <h3>
+            <span>🗂️ Google 云盘资料浏览</span>
+            <span style="display:flex;gap:5px;flex-wrap:wrap">
+              <select id="brGdriveRootSel" onchange="switchGdriveRoot()" style="padding:4px 7px;border:1px solid var(--line);border-radius:7px;font-size:12px">
+                <option value="drive_library">云盘资料库</option>
+                <option value="drive_hub">NLM_Hub 中枢</option>
+              </select>
+              <button class="btn sm" onclick="navGdrive('')">根目录</button>
+              <button class="btn sm" onclick="navGdriveUp()">上一级</button>
+              <button class="btn sm" onclick="loadGdriveBridge()">刷新</button>
+            </span>
+          </h3>
+          <div class="hint mono" id="brGdrivePathLabel" style="margin-bottom:8px">/</div>
+          <div class="tablebox bridge-scroll">
+            <table style="min-width:420px">
+              <thead><tr><th style="width:32px">选</th><th>名称</th><th class="num">大小</th></tr></thead>
+              <tbody id="brGdriveBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-box">
+        <h3>
+          <span>🚀 跨云同步任务队列</span>
+          <button class="btn sm" onclick="loadBridgeJobs()">刷新队列</button>
+        </h3>
+        <div class="tablebox">
+          <table>
+            <thead>
+              <tr><th>任务 ID</th><th>方向</th><th>目标目录</th><th>进度</th><th>文件数(完/跳/败)</th><th>状态</th><th>操作</th></tr>
+            </thead>
+            <tbody id="brJobsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 1.9 Standalone Google Colab Ultra Cloud Relay Module -->
+    <section class="panel" id="panelColab">
+      <div class="card-box" style="background:linear-gradient(135deg,#fffdf7 0%,#f4faf8 100%);border-color:#c6dfd7;margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+              <b style="font-size:14.5px">⚡ 永久 Colab 云端节点（独立插件 <span class="mono">Colab-Cloud-Relay</span>）</b>
+              <span class="pill p-gray" id="clPluginWorkerPill">⚪ 待在 Colab 启动</span>
+              <span class="pill p-blue" id="clPluginLinkModePill" style="display:none"></span>
+              <a class="hint" href="https://github.com/wangsiyi7/Colab-Cloud-Relay" target="_blank" rel="noopener" style="text-decoration:underline">↗ GitHub 独立仓库</a>
+            </div>
+            <div class="hint" id="clPluginHint" style="margin-top:3px">选择左侧任意文件夹一键派发并打开 Colab；校验完成后自动切断算力，不浪费计算单元。</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn sm" onclick="runColabPluginAutoConfig()">🛠️ 一键自动配置</button>
+            <button class="btn sm" onclick="promptBindColabDriveUrl()">🔗 绑定自有云盘 Colab 链接</button>
+            <button class="btn primary sm" onclick="openColabPluginExternal()">🚀 打开 Colab + 复制 Cookie</button>
+            <button class="btn sm" onclick="openColabUrlDownloadModal()">🌐 URL 离线直传</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:12px;margin-bottom:12px">
+        <div class="card-box" style="margin-bottom:0">
+          <h3>
+            <span>🔑 百度 SVIP10 凭据与 Colab Secrets</span>
+            <span class="pill p-gray" id="clBaiduAuthPill">检查中…</span>
+          </h3>
+          <div class="hint" id="clBaiduUserHint" style="margin-bottom:8px">检测本地百度网盘 Cookie 状态中…</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+            <button class="btn primary sm" onclick="copyColabBaiduCookie()">🔑 复制 BAIDU_COOKIE</button>
+            <button class="btn sm" onclick="openBaiduCookieModal()">📋 粘贴新 Cookie</button>
+          </div>
+          <label class="check-inline" style="font-size:12px">
+            <input type="checkbox" id="clSecretConfigured" onchange="toggleColabSecretConfigured(this.checked)">
+            <span>我已在 Colab 左侧 Secrets 配好 <span class="mono">BAIDU_COOKIE</span></span>
+          </label>
+        </div>
+
+        <div class="card-box" style="margin-bottom:0">
+          <h3>
+            <span>📂 Google Drive 中枢脚本目录</span>
+            <span class="pill p-gray" id="clDriveStatusPill">检查中…</span>
+          </h3>
+          <div class="hint mono" id="clDriveRelPath" style="margin-bottom:3px;word-break:break-all">NLM_Hub/04_Colab_Jobs</div>
+          <div class="hint mono" id="clJobsDirPath" style="margin-bottom:8px;word-break:break-all">—</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button class="btn sm" onclick="revealColabJobsDir()">📁 打开 04_Colab_Jobs</button>
+            <a class="btn sm" href="https://colab.research.google.com/" target="_blank" rel="noopener" style="text-decoration:none">↗ 打开 Google Colab</a>
+            <a class="btn sm" href="https://notebooklm.google.com/" target="_blank" rel="noopener" style="text-decoration:none">↗ 打开 NotebookLM</a>
+          </div>
+        </div>
+
+        <div class="card-box" style="margin-bottom:0">
+          <h3>
+            <span>📊 Colab 云端直传累计统计</span>
+            <button class="btn sm" onclick="loadColabJobs(true)">🔄 检测云端回执</button>
+          </h3>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:4px">
+            <div><div class="sub">任务 / 脚本</div><div style="font-size:18px;font-weight:700" id="clStatTotalJobs">0</div></div>
+            <div><div class="sub">已传输文件</div><div style="font-size:18px;font-weight:700" id="clStatCompletedFiles">0</div></div>
+            <div><div class="sub">云端直写流量</div><div style="font-size:18px;font-weight:700" id="clStatBytes">0 B</div></div>
+          </div>
+          <div class="hint" style="margin-top:8px">Google 机房直连直写，<b>0 本机硬盘 / 0 VPN 流量</b></div>
+        </div>
+      </div>
+
+      <div class="bridge-grid">
+        <div class="card-box" style="margin-bottom:0;display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <b style="font-size:14px">📦 待迁移资料浏览器</b>
+            <div class="filter-pills">
+              <button type="button" class="fpill active" id="btnClDirB2G" onclick="setColabDirection('baidu_to_gdrive')">百度 SVIP10 ➔ Google</button>
+              <button type="button" class="fpill" id="btnClDirG2B" onclick="setColabDirection('gdrive_to_baidu')">Google ➔ 百度</button>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+            <button class="btn primary sm" onclick="selectCurrentColabFolder()">✅ 选定当前整个文件夹</button>
+            <button class="btn sm" onclick="importSelectionsFromBridge()">⚡ 导入「网盘互通」已勾选 (<span id="clBridgeImportCount">0</span>)</button>
+            <select id="clGdriveRootSel" onchange="switchColabGdriveRoot()" style="display:none;padding:4px 7px;border:1px solid var(--line);border-radius:7px;font-size:12px">
+              <option value="drive_library">云盘资料库</option>
+              <option value="drive_hub">NLM_Hub 中枢</option>
+            </select>
+            <button class="btn sm" onclick="clNavRoot()">根目录</button>
+            <button class="btn sm" onclick="clNavUp()">上一级</button>
+            <button class="btn sm" onclick="loadColabSourceBrowser()">刷新</button>
+          </div>
+
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <span class="hint mono" id="clSrcPathLabel" style="flex:1;min-width:120px">/</span>
+            <input type="search" id="clSrcSearch" placeholder="搜索当前云盘关键词..." style="padding:5px 8px;border:1px solid var(--line);border-radius:7px;font-size:12.5px">
+            <button class="btn sm" onclick="clSearchSource()">搜索</button>
+          </div>
+
+          <div class="tablebox bridge-scroll">
+            <table style="min-width:420px">
+              <thead><tr><th style="width:32px">选</th><th>名称</th><th class="num">大小</th></tr></thead>
+              <tbody id="clSrcBody"></tbody>
+            </table>
+          </div>
+
+          <div style="border-top:1px dashed var(--line);padding-top:8px;display:flex;flex-direction:column;gap:6px">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <span class="hint">已选待迁移项（<b id="clSelCount">0</b>）</span>
+              <button class="btn sm" onclick="clearColabSelections()">清空已选</button>
+            </div>
+            <div class="basket-chips" id="clSelChips"><span class="hint">请在上方勾选要交给 Colab 云端直传的目录或文件</span></div>
+          </div>
+        </div>
+
+        <div class="card-box" style="margin-bottom:0;display:flex;flex-direction:column;gap:10px">
+          <h3>
+            <span>⚙️ Colab Ultra 任务生成与参数</span>
+            <button class="btn sm" onclick="saveColabDefaults()">💾 保存默认参数</button>
+          </h3>
+          <div class="form-grid">
+            <label class="full">任务名称（可选，留空自动按目录命名）
+              <input type="text" id="clJobTitle" placeholder="例如：高考必刷题 / TB级课程资料迁移">
+            </label>
+            <label class="full"><span id="clTargetDirLabel">Google 云盘接收子目录（位于 MyDrive 下）</span>
+              <div class="path-row">
+                <input type="text" id="clTargetDir" placeholder="百度网盘同步">
+                <button type="button" class="btn sm" onclick="pickColabTargetFolder()">📂 选择目标文件夹</button>
+              </div>
+              <div class="prompt-chips" style="margin-top:4px">
+                <button type="button" class="prompt-chip" onclick="setColabTargetPreset('百度网盘同步')">📁 百度网盘同步</button>
+                <button type="button" class="prompt-chip" onclick="setColabTargetPreset('NLM_Hub/01_Inbox')">📥 NLM_Hub/01_Inbox</button>
+                <button type="button" class="prompt-chip" onclick="setColabTargetPreset('百度网盘同步/课程资料')">📚 百度网盘同步/课程资料</button>
+                <button type="button" class="prompt-chip" onclick="setColabTargetPreset('百度网盘同步/Colab实测验证')">🧪 百度网盘同步/Colab实测验证</button>
+              </div>
+            </label>
+            <label>文件并发协程 (workers, 1-8)
+              <input type="number" id="clWorkers" min="1" max="8" value="4">
+            </label>
+            <label>SVIP10 分段并发 (ranges, 1-8)
+              <input type="number" id="clParallelRanges" min="1" max="8" value="4">
+            </label>
+            <label>单轮写入保护 (GB，建议 700防超750G/天)
+              <input type="number" id="clDailyLimitGb" min="0" max="5000" value="700">
+            </label>
+            <label>排除文件通配符（逗号分隔，可留空）
+              <input type="text" id="clExcludePatterns" placeholder="例如：*.tmp,*.aria2,Thumbs.db">
+            </label>
+            <div class="full" style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+              <label class="check-inline"><input type="checkbox" id="clPreserveTree" checked> 保留原目录结构</label>
+              <label class="check-inline"><input type="checkbox" id="clSkipExisting" checked> 增量跳过已存在（断点/隔天续传）</label>
+              <label class="check-inline"><input type="checkbox" id="clAutoDisconnect" checked> 传输校验完成后立即切断 Colab 释放算力</label>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn primary" onclick="dispatchAndOpenColab()" style="flex:1;min-width:220px;padding:8px 14px;font-weight:700">🚀 一键派发所选文件夹并打开 Colab</button>
+            <button class="btn" onclick="dispatchColabQueueTicket()" style="border-color:var(--accent);color:var(--accent)">📨 仅派发到云端队列</button>
+            <button class="btn sm" onclick="generateColabStandaloneJob()" title="兼容模式：生成一次性独立脚本（推荐优先使用左侧永久云端节点队列）" style="opacity:.85">📓 兼容单次 .ipynb</button>
+          </div>
+
+          <div id="clGeneratedCard" class="card-box" style="display:none;background:#f7fbf9;border-color:#b8dcd2;margin-bottom:0">
+            <div id="clGenStatus" role="status" style="font-weight:700;color:var(--accent);margin-bottom:4px"></div>
+            <div class="hint mono" id="clGenFileRelPath" style="word-break:break-all;margin-bottom:8px">—</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
+              <a class="btn primary sm" id="clGenDownloadLink" hidden download style="text-decoration:none">⬇️ 下载 .ipynb</a>
+              <button class="btn sm" id="clGenReveal" hidden onclick="revealLastColabFile()">📁 定位文件</button>
+              <button class="btn sm" onclick="copyColabBaiduCookie()">🔑 复制 BAIDU_COOKIE</button>
+              <a class="btn sm" href="https://colab.research.google.com/" target="_blank" rel="noopener" style="text-decoration:none">↗ 前往 Colab 运行</a>
+            </div>
+            <details>
+              <summary class="hint" style="cursor:pointer">查看核心 Python 云端流式传输脚本</summary>
+              <pre class="code-pre" id="clScriptPreview" style="max-height:220px"></pre>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-box" style="margin-top:12px">
+        <h3>
+          <span>📨 永久云端节点队列工单（<span class="mono">ColabCloudRelay/queue/</span>）</span>
+          <button class="btn sm" onclick="loadColabRelayQueue()">↻ 刷新队列</button>
+        </h3>
+        <div class="tablebox">
+          <table>
+            <thead>
+              <tr><th>工单 ID / 名称</th><th>类型</th><th>目标目录</th><th>状态</th><th>云端进度/结果</th><th>操作</th></tr>
+            </thead>
+            <tbody id="clQueueBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <details class="card-box" style="margin-top:12px">
+        <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none">
+          <span style="font-weight:700;font-size:14px">📋 兼容旧版：单次 Colab 脚本台账 &amp; 回执追踪（展开查看，已优先迁移至上方永久队列）</span>
+          <button type="button" class="btn sm" onclick="event.preventDefault();event.stopPropagation();loadColabJobs(true)">↻ 刷新云端回执</button>
+        </summary>
+        <div class="tablebox" style="margin-top:10px">
+          <table>
+            <thead>
+              <tr><th>任务 ID / 名称</th><th>方向 &amp; 脚本</th><th>目标目录</th><th>源项数</th><th>状态</th><th>云端回执</th><th>操作</th></tr>
+            </thead>
+            <tbody id="clJobsBody"></tbody>
+          </table>
+        </div>
+      </details>
+
+      <details class="card-box">
+        <summary style="cursor:pointer;font-weight:700;color:var(--accent)">交互式原理图与 Google AI Ultra 1000 积分运行指南（点击节点查看链路机制）</summary>
+        <div class="arch-stage" style="margin-top:10px">
+          <svg class="arch-svg" viewBox="0 0 920 132" aria-label="Colab 零 VPN 云端直传 5 阶段原理图">
+            <defs>
+              <marker id="kArr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor" style="color:var(--accent)"/>
+              </marker>
+            </defs>
+            <g class="arch-node active" data-stage="1" onclick="selectColabArchStage(1)">
+              <rect x="12" y="22" width="152" height="76" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>
+              <text x="26" y="47" font-size="11" font-family="monospace" fill="var(--accent)">01 LOCAL UI</text>
+              <text x="26" y="68" font-size="13" font-weight="700" fill="var(--ink)">本地选夹下发</text>
+              <text x="26" y="85" font-size="11" fill="var(--muted)">仅写 1KB JSON 工单</text>
+            </g>
+            <line x1="168" y1="60" x2="196" y2="60" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#kArr)"/>
+            <g class="arch-node" data-stage="2" onclick="selectColabArchStage(2)">
+              <rect x="200" y="22" width="152" height="76" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>
+              <text x="214" y="47" font-size="11" font-family="monospace" fill="var(--accent)">02 ATOMIC QUEUE</text>
+              <text x="214" y="68" font-size="13" font-weight="700" fill="var(--ink)">Drive 原子队列</text>
+              <text x="214" y="85" font-size="11" fill="var(--muted)">.tmp ➔ replace 无密钥</text>
+            </g>
+            <line x1="356" y1="60" x2="384" y2="60" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#kArr)"/>
+            <g class="arch-node" data-stage="3" onclick="selectColabArchStage(3)">
+              <rect x="388" y="22" width="156" height="76" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>
+              <text x="402" y="47" font-size="11" font-family="monospace" fill="var(--accent)">03 COLAB CLOUD</text>
+              <text x="402" y="68" font-size="13" font-weight="700" fill="var(--ink)">机房直拉 SVIP10</text>
+              <text x="402" y="85" font-size="11" fill="var(--muted)">0 本机带宽 / 0 VPN</text>
+            </g>
+            <line x1="548" y1="60" x2="576" y2="60" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#kArr)"/>
+            <g class="arch-node" data-stage="4" onclick="selectColabArchStage(4)">
+              <rect x="580" y="22" width="156" height="76" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>
+              <text x="594" y="47" font-size="11" font-family="monospace" fill="var(--accent)">04 VERIFY + FREE</text>
+              <text x="594" y="68" font-size="13" font-weight="700" fill="var(--ink)">验字节 + 自动切断</text>
+              <text x="594" y="85" font-size="11" fill="var(--muted)">os.sync + unassign()</text>
+            </g>
+            <line x1="740" y1="60" x2="768" y2="60" stroke="var(--accent)" stroke-width="1.8" marker-end="url(#kArr)"/>
+            <g class="arch-node" data-stage="5" onclick="selectColabArchStage(5)">
+              <rect x="772" y="22" width="136" height="76" rx="10" fill="var(--card)" stroke="var(--line)" stroke-width="1.5"/>
+              <text x="786" y="47" font-size="11" font-family="monospace" fill="var(--accent)">05 NOTEBOOKLM</text>
+              <text x="786" y="68" font-size="13" font-weight="700" fill="var(--ink)">直载 AI 笔记本</text>
+              <text x="786" y="85" font-size="11" fill="var(--muted)">Add Source ➔ Drive</text>
+            </g>
+          </svg>
+          <div class="arch-caption" id="clArchCaption">01 本地选夹：在左侧勾选百度目录后，本机只生成一个几百字节的任务描述 JSON，完全不下载源文件。</div>
+        </div>
+        <ol class="guide-list" style="margin-top:10px">
+          <li>在 Colab 右上角「更改运行时类型」中选 <b>CPU + 高内存（High-RAM）</b>，搬运文件属于纯网络 I/O，选 CPU 几乎不耗 Ultra 1000 积分；</li>
+          <li>首次在 Colab 左侧 <b>Secrets</b> 新增 <code>BAIDU_COOKIE</code> 并开启笔记本访问权限，后续所有迁移任务全自动复用，无需再次登录；</li>
+          <li>Google Drive 官方单账号每日写入硬上限为 <b>750 GB</b>；默认开启「单轮保护 700 GB」与「增量跳过已存在」，次日重跑自动无痛断点续传 TB 级资料；</li>
+          <li>跑完通过 <code>verify_transferred_files</code> 逐一核对文件字节并调用 <code>os.sync()</code>，随即自动执行 <code>runtime.unassign()</code> 切断计算单元避免空转扣费。</li>
+        </ol>
+      </details>
+    </section>
+
+    <!-- 2. Official API & MCP Lab -->
+    <section class="panel" id="panelLab">
+      <div class="card-box">
+        <h3>
+          <span>🔬 Section A · 2026-11 官方 Gemini Notebook API &amp; Remote MCP 实时探测</span>
+          <span style="display:flex;gap:6px;flex-wrap:wrap">
+            <span class="pill p-gray" id="labMcpPill">Official MCP: 未探测</span>
+            <span class="pill p-gray" id="labRestPill">Official REST: 未探测</span>
+            <span class="pill p-amber" id="labSecretPill">client_secret.json: 检查中</span>
+          </span>
+        </h3>
+        <div class="toolbar">
+          <button class="btn primary" id="btnProbeOfficial" onclick="probeOfficialLive()">🌐 探测官方 API &amp; Remote MCP 连通性</button>
+          <select id="labAccountSelect"></select>
+          <input type="text" id="labProjectId" placeholder="Google Cloud Project ID" style="min-width:200px">
+          <button class="btn" onclick="saveLabProjectId()">保存 Project ID</button>
+          <button class="btn" onclick="oauthSelectedLabAccount()">🔑 一键 OAuth 授权</button>
+          <button class="btn" onclick="runFullOfficialVerify(false)">✅ 运行官方 API + MCP 自检</button>
+          <button class="btn" onclick="runFullOfficialVerify(true)">🧪 含建本写入测试</button>
+        </div>
+        <div id="labProbeSummary" class="hint" style="margin-bottom:8px">点击上方「探测官方 API &amp; Remote MCP 连通性」可无需 OAuth 立即向 <span class="mono">https://notebook.googleapis.com/mcp</span> 发起真实 Streamable HTTP 握手并拉取官方 7 个 MCP 工具定义。</div>
+        <div id="labVerifyOutput"></div>
+        <div class="tool-grid" id="labOfficialToolsGrid"></div>
+
+        <details style="margin-top:12px">
+          <summary style="cursor:pointer;font-size:13px;font-weight:600;color:var(--accent)">📄 配置 / 上传 client_secret.json（默认预填 Client ID &amp; Project ID，仅需人工填入密钥）</summary>
+          <div class="two-col" style="margin-top:10px">
+            <div class="form-grid">
+              <label class="full">方式 1（推荐）：默认 Client ID / Project ID + 人工填密钥
+                <input type="text" id="labOauthClientId" placeholder="245177502250-itpi2flnp5cne3e0tplojj4tei7te6pg.apps.googleusercontent.com" style="margin-top:4px">
+              </label>
+              <label class="full">Google Cloud OAuth Client Secret（人工写入，绝不入库/不回显）
+                <input type="password" id="labOauthClientSecret" autocomplete="off" placeholder="粘贴 GOCSPX-... 密钥后点击右侧保存">
+              </label>
+              <div class="full" style="display:flex;justify-content:flex-end;gap:8px">
+                <button class="btn primary sm" onclick="saveSecretFields()">🔑 合成并保存 client_secret.json</button>
+              </div>
+              <label class="full">方式 2：选择本地下载的 client_secret.json 文件
+                <input type="file" id="labSecretFile" accept=".json,application/json" onchange="uploadSecretFile(this)">
+              </label>
+              <label class="full">方式 3：或直接粘贴 JSON 全文
+                <textarea id="labSecretText" rows="3" placeholder='{"installed":{"client_id":"...","client_secret":"..."}}'></textarea>
+              </label>
+              <div class="full" style="display:flex;justify-content:flex-end">
+                <button class="btn sm" onclick="uploadSecretText()">校验并保存 JSON 全文</button>
+              </div>
+            </div>
+            <ol class="guide-list">
+              <li><b>创建/选项目</b>：<a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com/projectcreate</a></li>
+              <li><b>启用 Gemini Notebook API</b>：<a href="https://console.cloud.google.com/apis/library/notebook.googleapis.com" target="_blank" rel="noopener">console.cloud.google.com/apis/library/notebook.googleapis.com</a></li>
+              <li><b>OAuth 同意屏幕 + 添加 Test users</b>（把 6 个邮箱全加入）：<a href="https://console.cloud.google.com/auth/audience" target="_blank" rel="noopener">console.cloud.google.com/auth/audience</a></li>
+              <li><b>创建 Desktop app OAuth 客户端</b>：<a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">console.cloud.google.com/auth/clients</a></li>
+              <li><b>每个账号先打开网页端初始化一次</b>：<a href="https://notebooklm.google.com/" target="_blank" rel="noopener">notebooklm.google.com</a></li>
+            </ol>
+          </div>
+        </details>
+      </div>
+
+      <div class="card-box" id="labQuickAddBox">
+        <h3>
+          <span>⚡ Section B · 从左侧工作区 / 云盘直调资料添加到笔记本</span>
+          <span class="hint">支持 Official Remote MCP (URL/文本/MD) · Official REST v1 (含 200MB PDF 上传) · notebooklm-py</span>
+        </h3>
+        <div class="form-grid">
+          <label>执行通道
+            <select id="qaChannel">
+              <option value="auto">Auto (优先官方 REST / 其次 notebooklm-py)</option>
+              <option value="official_mcp">Official Remote MCP (notebook.googleapis.com/mcp)</option>
+              <option value="official_rest">Official REST API v1 (支持 PDF/媒体二进制上传)</option>
+              <option value="notebooklm_py">Channel 2 (notebooklm-py 全能通道)</option>
+            </select>
+          </label>
+          <label>目标笔记本
+            <div style="display:flex;gap:6px">
+              <select id="qaNotebookSelect" style="flex:1"><option value="">-- 可先拉取列表，或下方新建 --</option></select>
+              <button class="btn sm" onclick="fetchLabNotebooks()">拉取笔记本</button>
+              <button class="btn sm" onclick="fetchLabSources()">查来源</button>
+            </div>
+          </label>
+          <label>或直接新建笔记本（当未选已有笔记本时生效）
+            <input id="qaNewNbTitle" placeholder="例如: 2026_11_工作区资料精读">
+          </label>
+          <label>文本格式 (仅对文本/Markdown生效)
+            <select id="qaMimeType">
+              <option value="text/markdown">text/markdown</option>
+              <option value="text/plain">text/plain</option>
+            </select>
+          </label>
+          <div class="full">
+            <div style="font-size:12px;color:var(--muted);margin-bottom:4px">来自左侧工作区已选文件 (<span id="qaStagedCount">0</span> 项)：</div>
+            <div class="basket-chips" id="qaStagedChips"><span class="hint">可在左侧工作目录勾选任意文件</span></div>
+          </div>
+          <label>追加网页 / YouTube 链接（每行一个，可选）
+            <textarea id="qaUrls" rows="3" placeholder="https://ai.google.dev/gemini-api/docs"></textarea>
+          </label>
+          <label>追加内联笔记内容（标题 + 正文，可选）
+            <input id="qaInlineTitle" placeholder="内联笔记标题（可选）" style="margin-bottom:5px">
+            <textarea id="qaInlineText" rows="2" placeholder="直接粘贴 Markdown 或文本..."></textarea>
+          </label>
+        </div>
+        <div style="margin-top:10px;display:flex;justify-content:flex-end;gap:8px">
+          <button class="btn primary" id="btnQuickAdd" onclick="submitQuickAdd()">🚀 立即添加到笔记本</button>
+        </div>
+        <div id="qaResultBox" style="margin-top:10px"></div>
+      </div>
+
+      <details class="card-box">
+        <summary style="cursor:pointer;font-size:13.5px;font-weight:700;display:flex;justify-content:space-between;align-items:center;gap:8px;list-style:none">
+          <span>🛠️ Section C &amp; D · 官方 Remote MCP 直调与本机 Antigravity MCP 状态（点击展开）</span>
+          <span class="pill p-gray" id="localMcpBadge">检查中…</span>
+        </summary>
+        <div class="two-col" style="margin-top:10px">
+          <div class="card-box" style="margin-bottom:0">
+            <h3><span>🛠️ 官方 Remote MCP 交互式工具直调</span></h3>
+            <div class="form-grid">
+              <label>选择官方工具
+                <select id="mcpToolSelect" onchange="fillMcpToolTemplate()">
+                  <option value="list_notebooks">list_notebooks</option>
+                  <option value="create_notebook">create_notebook</option>
+                  <option value="get_notebook">get_notebook</option>
+                  <option value="update_notebook">update_notebook</option>
+                  <option value="create_source">create_source</option>
+                  <option value="get_source">get_source</option>
+                  <option value="list_sources">list_sources</option>
+                </select>
+              </label>
+              <div style="display:flex;align-items:flex-end">
+                <button class="btn primary" onclick="runOfficialMcpToolCall()">▶ 执行 MCP tools/call</button>
+              </div>
+              <label class="full">Arguments JSON
+                <textarea id="mcpToolArgs" rows="5" class="mono">{}</textarea>
+              </label>
+            </div>
+            <pre class="code-pre" id="mcpCallResult" style="display:none"></pre>
+          </div>
+
+          <div class="card-box" style="margin-bottom:0">
+            <h3><span>🤖 本机 Antigravity Fleet MCP 配置</span></h3>
+            <div class="hint mono" id="localMcpPath" style="margin-bottom:8px"></div>
+            <div class="chips" id="localMcpTools"></div>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <!-- 3. Topics & Batch -->
+    <section class="panel" id="panelTopics">
+      <div class="toolbar">
+        <button class="btn primary" onclick="openTopicModal()">＋ 新建学习主题</button>
+        <button class="btn" onclick="openBatchModal()">批量生成 Studio / Chat</button>
+        <button class="btn" onclick="syncAllNotebooks()">同步全部笔记本</button>
+        <span class="hint">勾选多个主题后，可直接批量派发 Audio / Video / Slides / Quiz / Chat，由调度器自动分摊至空闲账号。</span>
+      </div>
+      <div class="tablebox">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:36px"><input type="checkbox" id="chkAllTopics" onchange="toggleAllTopics(this.checked)"></th>
+              <th>主题名称 &amp; Drive 目录</th>
+              <th>主账号</th>
+              <th>协作模式</th>
+              <th class="num">来源 / 产物</th>
+              <th>已共享协作者</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="topicsBody"></tbody>
+        </table>
+      </div>
+      <div class="batch-bar" id="topicBatchBar">
+        <span id="batchCountText">已选择 0 个主题</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn primary sm" onclick="openBatchModal()">批量下发 Studio / Chat 任务</button>
+          <button class="btn sm" onclick="clearTopicSelection()">清空选择</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Task Queue -->
+    <section class="panel" id="panelTasks">
+      <div class="fleet-block queue-overview">
+        <div class="block-head"><h2>可用生成槽位</h2><span class="hint" id="queueControl"></span></div>
+        <div id="queueSlots"></div>
+      </div>
+      <div class="toolbar">
+        <div class="filter-pills" id="taskQuickPills">
+          <button type="button" class="fpill active" data-st="all" onclick="setTaskQuickStatus('all')">全部</button>
+          <button type="button" class="fpill" data-st="running" onclick="setTaskQuickStatus('running')">执行中</button>
+          <button type="button" class="fpill" data-st="pending" onclick="setTaskQuickStatus('pending')">待调度</button>
+          <button type="button" class="fpill" data-st="failed" onclick="setTaskQuickStatus('failed')">失败</button>
+          <button type="button" class="fpill" data-st="done" onclick="setTaskQuickStatus('done')">已完成</button>
+        </div>
+        <select id="taskStatusFilter" onchange="onTaskStatusSelectChange()">
+          <option value="all">全部状态</option>
+          <option value="pending">待调度 (pending)</option>
+          <option value="waiting_quota">等待额度刷新 (waiting_quota)</option>
+          <option value="running">执行中 (running)</option>
+          <option value="deferred_later">官方延时队列 (deferred_later)</option>
+          <option value="done">已完成 (done)</option>
+          <option value="failed">失败 (failed)</option>
+          <option value="canceled">已取消 (canceled)</option>
+        </select>
+        <button class="btn primary sm" onclick="triggerTick()">立即调度一轮</button>
+        <button class="btn sm" onclick="loadTasks()">刷新队列</button>
+        <span class="hint" id="taskQueueLiveHint">提交按账号排队，已受理任务在云端生成</span>
+      </div>
+      <div class="tablebox">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th><th>主题 / 批次</th><th>动作类型</th><th>指派账号 / 通道</th>
+              <th class="num">预估 / 实测扣减</th><th>状态</th><th>结果 / 归档路径</th><th>操作</th>
+            </tr>
+          </thead>
+          <tbody id="tasksBody"></tbody>
+        </table>
+      </div>
+      <div class="fleet-block" id="studioAudit">
+        <div class="block-head"><h2>协作记录</h2>
+          <button class="btn sm" id="checkAudit">核对云端进度</button>
+        </div>
+        <p class="hint">最近 50 项 · 余量差值取自任务前后的两次测量，可能受期间其他操作和额度回补影响。</p>
+        <p class="hint" id="auditResult" role="status"></p>
+        <div class="matrix-scroll">
+          <table class="matrix"><thead><tr><th>笔记本与时间</th><th>动作与状态</th><th>持有人 → 账号</th><th>5 小时余量</th><th>实测减少</th></tr></thead>
+            <tbody id="auditRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Drive Hub -->
+    <section class="panel" id="panelDrive">
+      <div class="toolbar">
+        <select id="driveTargetTopic"></select>
+        <button class="btn primary" onclick="ingestSelectedDriveFiles(false)">导入勾选文件到主题</button>
+        <button class="btn" onclick="ingestSelectedDriveFiles(true)">导入并生成学习套装(音频+测验+报告)</button>
+        <button class="btn" onclick="backupDriveNow()">立即备份数据库到云盘</button>
+        <button class="btn" onclick="loadDrive()">刷新云盘</button>
+      </div>
+      <div class="two-col">
+        <div class="card-box">
+          <h3><span>📥 01_Inbox 投递箱</span><span class="hint mono" id="hubRootLabel"></span></h3>
+          <div class="tablebox">
+            <table style="min-width:360px">
+              <thead><tr><th style="width:32px">选</th><th>文件名</th><th class="num">大小</th><th>修改时间</th></tr></thead>
+              <tbody id="inboxBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card-box">
+          <h3>
+            <span>📚 云盘资料库</span>
+            <span style="display:flex;gap:6px"><button class="btn sm" onclick="navLibrary('')">根目录</button><button class="btn sm" onclick="navLibraryUp()">上一级</button></span>
+          </h3>
+          <div class="hint mono" id="libSubpathLabel" style="margin-bottom:8px">/</div>
+          <div class="tablebox">
+            <table style="min-width:360px">
+              <thead><tr><th style="width:32px">选</th><th>名称</th><th class="num">大小</th></tr></thead>
+              <tbody id="libraryBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="card-box">
+        <h3><span>📦 最近已归档产物</span></h3>
+        <div class="tablebox">
+          <table>
+            <thead><tr><th>主题</th><th>类型</th><th>标题</th><th>执行账号</th><th>云盘路径</th><th>时间</th></tr></thead>
+            <tbody id="artifactsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Accounts Ledger & Settings -->
+    <section class="panel" id="panelLedger">
+      <div class="card-box" id="discoveryPanel">
+        <h3><span>浏览器同步</span><span class="actions"><button class="btn sm" onclick="testFleetNetwork(this)">网络诊断</button>
+        <button class="btn sm" onclick="loadBrowserDiscovery();refreshAll()">刷新状态</button>
+        <button class="btn primary sm" onclick="openKeepaliveGuideModal()">连接浏览器</button></span></h3>
+        <div id="browserLinks" class="browser-links" aria-live="polite">正在检查浏览器配置…</div>
+        <div id="networkReport" class="network-report" hidden role="status"></div>
+      </div>
+      <div class="card-box">
+        <h3>
+          <span>账号台账</span>
+          <span style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn sm" onclick="importExistingProfiles(this)">导入本机授权配置</button>
+            <button class="btn primary sm" onclick="openAccountModal()">＋ 新增账号</button>
+          </span>
+        </h3>
+        <div class="tablebox">
+          <table>
+            <thead>
+              <tr>
+                <th>别名</th><th>邮箱</th><th>档位</th><th>上限(本/源)</th>
+                <th>Ch2 会话</th><th>Ch1 官方API</th><th>到期提醒</th><th>CDP端口</th><th>备注</th><th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="ledgerBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+    </section>
+    <section id="panelSettings" class="panel">
+      <div class="prefs-layout">
+        <nav class="prefs-nav" aria-label="设置分类">
+          <button data-pref="basic"><span data-icon="monitor"></span>常规与外观</button>
+          <button data-pref="network"><span data-icon="flow"></span>网络与证书</button>
+          <button data-pref="browser"><span data-icon="shield"></span>同步与迁移</button>
+          <button data-pref="policy"><span data-icon="graph"></span>配额与调度</button>
+          <button data-pref="storage"><span data-icon="folder"></span>存储与诊断</button>
+        </nav>
+        <div class="pref-panels" id="prefPanels">
+          <div id="preferenceNotice" class="pref-note" role="status" hidden></div>
+          <div data-pane="basic" class="pref-pane">
+            <h2>常规与外观</h2>
+            <div class="pref-item"><div><b>登录时启动桌面客户端</b><small id="startupReport">正在读取 Windows 计划任务…</small><button type="button" class="btn sm" id="refreshStartup" hidden>重试查询</button></div><input id="desktopAutostart" aria-label="登录时启动客户端" role="switch" type="checkbox" disabled></div>
+            <label class="pref-item">关闭主窗口时<select data-setting="window_close_action"><option value="tray">最小化到托盘</option><option value="exit">退出客户端</option></select></label>
+            <label class="pref-item">托盘气泡通知<input role="switch" type="checkbox" data-setting="tray_notifications"></label>
+            <label class="pref-item">主题<select data-setting="theme_mode"><option value="system">跟随 Windows</option><option value="atelier">暖纸工坊</option><option value="obsidian">黑曜石</option></select></label>
+            <label class="pref-item">界面缩放<span><input type="range" min="85" max="130" step="5" data-setting="font_scale"><output id="scaleText">100%</output></span></label>
+            <p class="hint">Ctrl + K 搜索　·　Ctrl + , 打开设置　·　F5 刷新当前页</p>
+            <p class="hint" id="sysModeBadge"></p>
+          </div>
+          <div data-pane="network" class="pref-pane" hidden>
+            <h2>网络与证书</h2>
+            <label class="pref-item">代理模式<select data-setting="network_mode"><option value="system">跟随 Windows 系统代理</option><option value="manual">手动设置</option><option value="direct">直连</option></select></label>
+            <div id="manualProxy" class="pref-field" hidden><label for="proxyValue">代理地址与端口</label><div class="pref-line"><input id="proxyValue" placeholder="http://127.0.0.1:12000" autocomplete="off" spellcheck="false"><button class="btn primary" id="applyProxy">应用代理</button><button class="btn" id="discardProxy">取消修改</button></div>
+              <p class="hint">支持 HTTP、HTTPS、SOCKS5。请勿在地址里填写账号密码。</p></div>
+            <p class="hint">代理应用到 Fleet 服务进程。回环请求直连，原生 Edge 遵循 Windows 网络策略。诊断会核对当前证书来源并清理临时或失效的证书变量。</p>
+            <div class="pref-item"><span>Google 与 NotebookLM</span><button class="btn" id="checkNetwork">连通性与 TLS 诊断</button></div>
+            <div id="prefsReport" class="network-report" role="status" hidden></div>
+            <div id="checkEdgeRow" class="pref-item" hidden><div>内嵌浏览器<small id="checkEdgeStatus" role="status">在独立窗口测试 WebView2，无需登录。</small></div><button class="btn" id="checkEdge">检查内嵌 Edge</button></div>
+          </div>
+          <div data-pane="browser" class="pref-pane" hidden>
+            <h2>浏览器同步</h2>
+            <label class="pref-item">自动登记新账号<input role="switch" type="checkbox" data-setting="browser_auto_register"></label>
+            <label class="pref-item">扩展自动同步间隔（分钟）<input type="number" min="1" max="1440" data-setting="browser_sync_minutes"></label>
+            <label class="pref-item">扫描槽位上限<input type="number" min="1" max="16" data-setting="browser_max_slots"></label>
+            <label class="pref-item">客户端授权检查间隔（小时）<input type="number" min="1" max="24" data-setting="proactive_refresh_hours"></label>
+            <div class="pref-line"><button class="btn" onclick="openKeepaliveGuideModal()">配对与重载指南</button><button class="btn" id="prefExtension">打开扩展目录</button><button class="btn" data-pref-action="discover">刷新浏览器状态</button></div>
+            <div id="prefBrowsers"></div>
+            <div class="pref-section" id="vaultBox">
+              <h2>迁移保险箱</h2>
+              <p class="hint">迁移账号标识、笔记本清单和偏好。加密包不携带登录会话、令牌、提示词、来源正文或任务。新设备上请在本机重新授权。</p>
+              <label class="pref-field">迁移口令<input type="password" id="vaultPassword" autocomplete="new-password" placeholder="10 至 256 位，导入时需要原口令" minlength="10" maxlength="256"></label>
+              <div class="pref-line"><button id="vaultExport" class="btn primary">导出 .fleetvault</button><button class="btn" id="chooseVault">选择迁移包</button><input hidden type="file" id="vaultFile" accept=".fleetvault"></div>
+              <div class="pref-line"><span id="fileChosen" class="hint"></span><button class="btn" id="vaultPreview" hidden>预览差异</button></div>
+              <div id="vaultReport" class="pref-note" role="status" hidden></div>
+              <div id="vaultCommit" hidden><label class="pref-item">同时应用预览列出的偏好<input type="checkbox" role="switch" id="applyPrefs"></label><button class="btn primary" id="mergeVault">合并新增记录</button></div>
+            </div>
+          </div>
+          <div data-pane="policy" class="pref-pane" hidden>
+            <h2>配额与调度</h2>
+            <label class="pref-item">借额度默认策略<select data-setting="borrow_strategy"><option value="imminent_reset">优先即将刷新</option><option value="conserve_ultra">优先保留 Ultra</option><option value="max_remaining">最大剩余额度</option><option value="balanced">均衡使用</option></select></label>
+            <label class="pref-item">默认自动授予 Editor<input type="checkbox" role="switch" data-setting="borrow_auto_grant"></label>
+            <label class="pref-item">5 小时安全余量（%）<input type="number" min="0" max="80" data-setting="safety_buffer_pct"></label>
+            <label class="pref-item">轮询间隔（分钟）<input type="number" min="2" max="1440" data-setting="poll_interval_min"></label>
+            <label class="pref-item">单号协作生成上限<input type="number" min="1" max="6" data-setting="max_studio_slots"></label>
+            <label class="pref-item">默认输出语言<select data-setting="default_language"><option value="zh_Hans">简体中文</option><option value="zh_Hant">繁體中文</option><option value="en">英语</option><option value="ja">日语</option><option value="ko">韩语</option><option value="es">西班牙语</option><option value="fr">法语</option><option value="de">德语</option></select></label>
+            <label class="pref-item">电影级视频自动添加中文旁白与字幕指令<input type="checkbox" role="switch" data-setting="cinematic_chinese"></label>
+            <details class="pref-section"><summary>主题任务与官方通道</summary>
+            <label class="pref-item">主题任务选号<select data-setting="tier_policy"><option value="conserve_ultra">轻任务优先普通账号</option><option value="ultra_first">优先 Ultra</option><option value="balanced">均衡</option></select></label>
+            <label class="pref-item">主题耦合方式<select data-setting="coupling_mode"><option value="shared_with_drive_fallback">共享，失败时使用云盘镜像</option><option value="shared">只共享原本</option><option value="drive_mirror">只用独立镜像</option></select></label>
+            <label class="pref-item">任务最短间隔（秒）<input data-setting="task_delay_min_sec" type="number" min="0" max="300"></label>
+            <label class="pref-item">任务最长间隔（秒）<input data-setting="task_delay_max_sec" type="number" min="0" max="300"></label>
+            <label class="pref-item">启用官方 API<input role="switch" type="checkbox" data-setting="official_api_enabled"></label>
+            <label class="pref-field">官方 API 单独代理<input data-setting="official_proxy_url" placeholder="留空使用默认网络"></label>
+            </details>
+          </div>
+          <div data-pane="storage" class="pref-pane" hidden>
+            <h2>工作目录与云盘</h2>
+            <div id="prefFolders"></div>
+            <div class="pref-line"><button class="btn" onclick="autoDetectGDrive(true)">自动查找并绑定云盘</button>
+              <button class="btn" id="btnRevealDataDir" onclick="revealDataDir()">打开数据目录</button></div>
+            <div class="pref-section">
+              <div class="block-head"><h2>SQLite 健康度</h2><button class="btn sm" data-pref-action="storage">重新检查</button></div>
+              <div id="storageHealth"></div>
+              <div class="pref-line"><button id="backupDb" class="btn primary">创建一致性备份</button><button id="exportDiagnostics" class="btn">打包去敏诊断</button></div>
+              <p class="hint">本地备份包含完整数据库，请妥善保管。恢复会在下次启动时打开新副本，原始文件不会被覆盖。</p>
+              <div class="pref-line"><select aria-label="选择本机备份" id="backupChoice"></select><button class="btn" id="previewRestore">预览恢复</button><button class="btn" id="cancelRestore" hidden>撤销待恢复项</button></div>
+              <div id="restoreDiff" hidden></div>
+              <div id="storageResult" class="pref-note" role="status" hidden></div>
+            </div>
+            <div class="pref-section">
+              <div class="block-head"><h2>本次运行日志</h2><button class="btn sm" id="pauseLogs">暂停更新</button></div>
+              <div id="liveLog"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="overlay" id="overlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modalBody"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+  <script src="/static/js/00-core-workspace.js"></script>
+  <script src="/static/js/10-dashboard-lab.js"></script>
+  <script src="/static/js/12-discovery.js"></script>
+  <script src="/static/js/20-tabs-ledger.js"></script>
+  <script src="/static/js/30-notebooks-studio.js"></script>
+  <script src="/static/js/40-bridge-desktop.js"></script>
+  <script src="/static/js/32-collaboration.js"></script>
+  <script src="/static/js/60-desktop.js"></script>
+  <script src="/static/js/61-settings.js"></script>
+  <script src="/static/js/50-colab-relay.js"></script>
+</body>
+</html>

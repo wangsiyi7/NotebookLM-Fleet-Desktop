@@ -1,0 +1,78 @@
+name: Windows x64
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Python / MV3 / 发布资源
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      PYTHONDONTWRITEBYTECODE: "1"
+      FLEET_DISABLE_WORKERS: "1"
+      DEFAULT_MASTER_EMAIL: "ultra-1@example.com"
+      UV_NO_PROGRESS: "1"
+      UV_LINK_MODE: copy
+    steps:
+      - name: 获取源码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 安装 uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.27"
+          enable-cache: false
+      - name: 安装 Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: 同步锁定依赖
+        shell: pwsh
+        run: .\scripts\sync_ecosystem_deps.ps1 -Python 3.14
+      - name: 使用独立数据目录运行测试
+        shell: pwsh
+        run: |
+          $root = (Resolve-Path -LiteralPath '.').ProviderPath
+          $work = [IO.Path]::GetFullPath((Join-Path $root 'build\work\ci'))
+          if ($work -notmatch '^D:\\.' -or (Test-Path -LiteralPath $work)) { throw "测试目录不可用 $work" }
+          $env:TEMP = Join-Path $work 'tmp'
+          $env:TMP = $env:TEMP
+          [IO.Directory]::CreateDirectory($env:TEMP) | Out-Null
+          $env:FLEET_DATA_DIR = Join-Path $work 'data'
+          $env:FLEET_DB_PATH = Join-Path $env:FLEET_DATA_DIR 'fleet.db'
+          $env:NOTEBOOKLM_HOME = Join-Path $work 'nlm'
+          $env:WORKSPACE_ROOT = $work
+          $env:DRIVE_HUB_ROOT = Join-Path $work 'hub'
+          $env:DRIVE_LIBRARY_ROOT = Join-Path $work 'library'
+          $env:COLAB_RELAY_CONFIG_PATH = Join-Path $work 'relay.json'
+          $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $work 'wv'
+          $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $work 'browsers'
+          $env:PYINSTALLER_CONFIG_DIR = Join-Path $work 'pyinstaller'
+          $python = Join-Path $root '.venv\Scripts\python.exe'
+          & $python -m pytest -q -rs -o "cache_dir=$work\pytest-cache"
+          if ($LASTEXITCODE) { throw 'Python 回归失败' }
+          & $python .\build\package_release.py check --version 1.0.0
+          if ($LASTEXITCODE) { throw '发布前检查失败' }
+      - name: 检查前端与扩展
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path 'web\static\js\*.js','browser_extension\*.js' -File
+          foreach ($file in $files) {
+            node --check $file.FullName
+            if ($LASTEXITCODE) { throw "语法检查失败 $file" }
+          }
+          node --test tests/test_extension.cjs
+          if ($LASTEXITCODE) { throw '扩展回归失败' }

@@ -1,0 +1,2335 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="obsidian">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NotebookLM-Fleet · 工程交互学习实验室</title>
+<script>
+(() => {
+  try {
+    const saved = localStorage.getItem("nlm_learn_theme");
+    if (saved === "atelier" || saved === "obsidian") {
+      document.documentElement.setAttribute("data-theme", saved);
+    }
+  } catch (_) {}
+})();
+</script>
+<style>
+@layer tokens, base, layout, components, motion;
+
+@layer tokens {
+  :root {
+    --p-font-display: "Space Grotesk", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", sans-serif;
+    --p-font-editorial: "Songti SC", "STSong", "Noto Serif SC", Georgia, serif;
+    --p-font-body: "Plus Jakarta Sans", "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
+    --p-font-mono: "JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace;
+    --p-ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --p-ease-quart: cubic-bezier(0.76, 0, 0.24, 1);
+
+    --s-bg-canvas: oklch(0.145 0.016 258);
+    --s-bg-surface: oklch(0.185 0.018 258);
+    --s-bg-elevated: oklch(0.228 0.022 258);
+    --s-ink-primary: oklch(0.945 0.010 255);
+    --s-ink-muted: oklch(0.715 0.016 255);
+    --s-accent: oklch(0.760 0.155 205);
+    --s-accent-2: oklch(0.785 0.160 75);
+    --s-ok: oklch(0.745 0.165 152);
+    --s-danger: oklch(0.680 0.195 25);
+    --s-border-subtle: color-mix(in oklch, var(--s-ink-primary) 12%, transparent);
+    --s-border-strong: color-mix(in oklch, var(--s-ink-primary) 24%, transparent);
+    --s-highlight-inset: oklch(1 0 0 / 0.06);
+    --s-accent-soft: color-mix(in oklch, var(--s-accent) 14%, transparent);
+    --s-ok-soft: color-mix(in oklch, var(--s-ok) 15%, transparent);
+    --s-danger-soft: color-mix(in oklch, var(--s-danger) 15%, transparent);
+    --s-warn-soft: color-mix(in oklch, var(--s-accent-2) 15%, transparent);
+    --s-code-bg: oklch(0.125 0.014 258);
+    --s-shadow: 0 18px 46px oklch(0.06 0.02 258 / 0.42);
+  }
+
+  html[data-theme="atelier"] {
+    --s-bg-canvas: oklch(0.968 0.011 84);
+    --s-bg-surface: oklch(0.942 0.014 82);
+    --s-bg-elevated: oklch(0.990 0.005 85);
+    --s-ink-primary: oklch(0.195 0.016 260);
+    --s-ink-muted: oklch(0.450 0.018 260);
+    --s-accent: oklch(0.460 0.135 162);
+    --s-accent-2: oklch(0.540 0.180 32);
+    --s-ok: oklch(0.450 0.135 152);
+    --s-danger: oklch(0.520 0.195 25);
+    --s-border-subtle: color-mix(in oklch, var(--s-ink-primary) 13%, transparent);
+    --s-border-strong: color-mix(in oklch, var(--s-ink-primary) 26%, transparent);
+    --s-highlight-inset: oklch(1 0 0 / 0.65);
+    --s-accent-soft: color-mix(in oklch, var(--s-accent) 12%, transparent);
+    --s-ok-soft: color-mix(in oklch, var(--s-ok) 12%, transparent);
+    --s-danger-soft: color-mix(in oklch, var(--s-danger) 12%, transparent);
+    --s-warn-soft: color-mix(in oklch, var(--s-accent-2) 12%, transparent);
+    --s-code-bg: oklch(0.200 0.016 258);
+    --s-shadow: 0 14px 36px oklch(0.25 0.02 80 / 0.10);
+  }
+}
+
+@layer base {
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background: var(--s-bg-canvas);
+    color: var(--s-ink-primary);
+    font-family: var(--p-font-body);
+    font-size: clamp(0.95rem, 0.2vw + 0.9rem, 1.04rem);
+    line-height: 1.62;
+    position: relative;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(64rem 34rem at 14% -4%, color-mix(in oklch, var(--s-accent) 16%, transparent), transparent 65%),
+      radial-gradient(54rem 30rem at 92% 4%, color-mix(in oklch, var(--s-accent-2) 13%, transparent), transparent 62%);
+  }
+  .ambient-grain {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.024;
+  }
+  h1, h2, h3, h4 {
+    margin: 0;
+    font-family: var(--p-font-display);
+    letter-spacing: -0.026em;
+    text-wrap: balance;
+    line-height: 1.15;
+  }
+  html[data-theme="atelier"] h1,
+  html[data-theme="atelier"] h2 {
+    font-family: var(--p-font-editorial);
+  }
+  p { margin: 0; max-inline-size: 66ch; text-wrap: pretty; }
+  button, input, select { font: inherit; color: inherit; }
+  a { color: inherit; text-decoration: none; }
+  code, pre, .mono { font-family: var(--p-font-mono); }
+  .num { font-family: var(--p-font-mono); font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--s-accent); outline-offset: 2px; }
+}
+
+@layer layout {
+  .scroll-progress {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2.5px;
+    z-index: 120;
+    transform-origin: left center;
+    transform: scaleX(0);
+    background: linear-gradient(90deg, var(--s-accent), var(--s-accent-2));
+    pointer-events: none;
+  }
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 80;
+    backdrop-filter: blur(14px);
+    background: color-mix(in oklch, var(--s-bg-canvas) 84%, transparent);
+    border-bottom: 1px solid var(--s-border-subtle);
+  }
+  .topbar-inner {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 10px 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .brand-cluster {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    border-radius: 9px;
+    display: grid;
+    place-items: center;
+    background: var(--s-accent-soft);
+    border: 1px solid color-mix(in oklch, var(--s-accent) 42%, transparent);
+    color: var(--s-accent);
+    flex: none;
+  }
+  .brand-title {
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .brand-sub {
+    font-size: 12px;
+    color: var(--s-ink-muted);
+  }
+  .lab-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    background: var(--s-bg-surface);
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 11px;
+    padding: 4px;
+  }
+  .lab-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--s-ink-muted);
+    padding: 7px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background .18s var(--p-ease-out-expo), color .18s, border-color .18s;
+  }
+  .lab-tab:hover { color: var(--s-ink-primary); background: var(--s-bg-elevated); }
+  .lab-tab.active {
+    background: var(--s-bg-elevated);
+    color: var(--s-ink-primary);
+    border-color: color-mix(in oklch, var(--s-accent) 48%, transparent);
+    box-shadow: 0 1px 0 0 var(--s-highlight-inset) inset;
+  }
+  .tab-idx {
+    font-family: var(--p-font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 11px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: var(--s-accent-soft);
+    color: var(--s-accent);
+  }
+  .top-utils {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .page-wrap {
+    position: relative;
+    z-index: 1;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 22px 20px 64px;
+  }
+  .lab-view { display: none; }
+  .lab-view.active { display: block; }
+
+  .editorial-split {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  .rail-sticky {
+    position: sticky;
+    top: 76px;
+    background: var(--s-bg-surface);
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 14px;
+    padding: 14px;
+    box-shadow: 0 1px 0 0 var(--s-highlight-inset) inset;
+  }
+  .bento-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: 16px;
+    margin-top: 18px;
+  }
+  .span-12 { grid-column: span 12; }
+  .span-8 { grid-column: span 8; }
+  .span-7 { grid-column: span 7; }
+  .span-6 { grid-column: span 6; }
+  .span-5 { grid-column: span 5; }
+  .span-4 { grid-column: span 4; }
+  @media (max-width: 1080px) {
+    .span-8, .span-7, .span-6, .span-5, .span-4 { grid-column: span 12; }
+    .editorial-split { grid-template-columns: 1fr; }
+    .rail-sticky { position: static; }
+  }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 8px;
+    border: 1px solid var(--s-border-strong);
+    background: var(--s-bg-elevated);
+    color: var(--s-ink-primary);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 1px 0 0 var(--s-highlight-inset) inset;
+    transition: transform .15s var(--p-ease-out-expo), border-color .15s, background .15s;
+  }
+  .btn:hover { border-color: var(--s-accent); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.primary {
+    background: var(--s-accent);
+    border-color: var(--s-accent);
+    color: oklch(0.14 0.02 250);
+  }
+  html[data-theme="atelier"] .btn.primary { color: oklch(0.98 0.005 85); }
+  .btn.sm { padding: 5px 10px; font-size: 12px; }
+  .btn.danger {
+    border-color: color-mix(in oklch, var(--s-danger) 55%, transparent);
+    background: var(--s-danger-soft);
+    color: var(--s-danger);
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex: none;
+    border: 1px solid var(--s-border-subtle);
+    background: var(--s-bg-surface);
+    color: var(--s-ink-muted);
+  }
+  .pill.ok { background: var(--s-ok-soft); color: var(--s-ok); border-color: color-mix(in oklch, var(--s-ok) 36%, transparent); }
+  .pill.warn { background: var(--s-warn-soft); color: var(--s-accent-2); border-color: color-mix(in oklch, var(--s-accent-2) 38%, transparent); }
+  .pill.danger { background: var(--s-danger-soft); color: var(--s-danger); border-color: color-mix(in oklch, var(--s-danger) 38%, transparent); }
+  .pill.accent { background: var(--s-accent-soft); color: var(--s-accent); border-color: color-mix(in oklch, var(--s-accent) 38%, transparent); }
+
+  .card {
+    background: var(--s-bg-surface);
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 14px;
+    padding: 18px;
+    box-shadow: 0 1px 0 0 var(--s-highlight-inset) inset;
+  }
+  .card.elevated {
+    background: var(--s-bg-elevated);
+    box-shadow: var(--s-shadow), 0 1px 0 0 var(--s-highlight-inset) inset;
+  }
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  .card-title { font-size: clamp(1.08rem, 0.8vw + 0.9rem, 1.32rem); font-weight: 700; }
+  .card-sub { font-size: 13px; color: var(--s-ink-muted); margin-top: 3px; }
+
+  .hero-strip {
+    background: linear-gradient(135deg, var(--s-bg-surface) 0%, color-mix(in oklch, var(--s-accent) 9%, var(--s-bg-surface)) 100%);
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 16px;
+    padding: 20px 22px;
+    margin-bottom: 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 18px;
+    flex-wrap: wrap;
+    box-shadow: 0 1px 0 0 var(--s-highlight-inset) inset;
+  }
+  .hero-kicker {
+    font-family: var(--p-font-mono);
+    font-size: 11.5px;
+    color: var(--s-accent);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  .hero-strip h1 {
+    font-size: clamp(1.55rem, 2.3vw + 0.85rem, 2.35rem);
+  }
+  .hero-strip p {
+    margin-top: 8px;
+    color: var(--s-ink-muted);
+    font-size: 14px;
+  }
+  .hero-stats {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .mini-stat {
+    min-width: 116px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--s-bg-elevated);
+    border: 1px solid var(--s-border-subtle);
+  }
+  .mini-stat .lbl { font-size: 11.5px; color: var(--s-ink-muted); }
+  .mini-stat .val { font-size: 17px; font-weight: 700; margin-top: 2px; }
+
+  /* Rail buttons */
+  .rail-list { display: grid; gap: 6px; margin: 10px 0 12px; }
+  .rail-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    text-align: left;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 9px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--s-ink-muted);
+    cursor: pointer;
+    font-size: 12.5px;
+    font-weight: 600;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .rail-item:hover { background: var(--s-bg-elevated); color: var(--s-ink-primary); }
+  .rail-item.active {
+    background: var(--s-bg-elevated);
+    color: var(--s-ink-primary);
+    border-color: color-mix(in oklch, var(--s-accent) 46%, transparent);
+  }
+  .rail-item.active .tab-idx { background: var(--s-accent); color: oklch(0.15 0.02 250); }
+  html[data-theme="atelier"] .rail-item.active .tab-idx { color: oklch(0.98 0.005 85); }
+
+  /* SVG Stage */
+  .svg-stage {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--s-border-subtle);
+    background: color-mix(in oklch, var(--s-bg-canvas) 70%, var(--s-bg-surface));
+    padding: 10px;
+  }
+  .svg-stage svg { width: 100%; height: auto; display: block; }
+  .node-box {
+    fill: var(--s-bg-elevated);
+    stroke: var(--s-border-strong);
+    stroke-width: 1.5;
+    transition: stroke .25s, fill .25s;
+  }
+  .node-box.active { stroke: var(--s-accent); stroke-width: 2.2; fill: color-mix(in oklch, var(--s-accent) 16%, var(--s-bg-elevated)); }
+  .node-box.fault { stroke: var(--s-danger); stroke-width: 2.4; fill: color-mix(in oklch, var(--s-danger) 16%, var(--s-bg-elevated)); }
+  .node-box.ok { stroke: var(--s-ok); stroke-width: 2.2; fill: color-mix(in oklch, var(--s-ok) 15%, var(--s-bg-elevated)); }
+  .node-title { fill: var(--s-ink-primary); font-family: var(--p-font-display); font-size: 13px; font-weight: 700; }
+  .node-sub { fill: var(--s-ink-muted); font-family: var(--p-font-mono); font-size: 10.5px; }
+  .flow-wire { fill: none; stroke: var(--s-border-strong); stroke-width: 2; stroke-dasharray: 5 5; opacity: 0.45; transition: stroke .2s, opacity .2s; }
+  .flow-wire.active { stroke: var(--s-accent); stroke-width: 2.6; opacity: 1; animation: dashFlow 1.2s linear infinite; }
+  .flow-wire.fault { stroke: var(--s-danger); stroke-width: 2.8; opacity: 1; stroke-dasharray: 4 4; animation: dashFlow .6s linear infinite; }
+  .flow-wire.ok { stroke: var(--s-ok); stroke-width: 2.6; opacity: 1; animation: dashFlow 1.2s linear infinite; }
+
+  .kpi-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 12px;
+  }
+  @media (max-width: 760px) { .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .kpi-box {
+    background: var(--s-bg-elevated);
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 10px;
+    padding: 10px 12px;
+  }
+  .kpi-box .k-lbl { font-size: 11.5px; color: var(--s-ink-muted); }
+  .kpi-box .k-val { font-size: 16px; font-weight: 700; margin-top: 3px; }
+
+  /* Simulator controls */
+  .ctrl-group { margin-bottom: 14px; }
+  .ctrl-label { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+  input[type="range"] { width: 100%; accent-color: var(--s-accent); cursor: pointer; }
+  .seg-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; }
+  .seg-btn {
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--s-border-subtle);
+    background: var(--s-bg-elevated);
+    color: var(--s-ink-muted);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .seg-btn.active {
+    border-color: var(--s-accent);
+    background: var(--s-accent-soft);
+    color: var(--s-ink-primary);
+  }
+  .callout-box {
+    border-radius: 10px;
+    padding: 11px 13px;
+    border: 1px solid var(--s-border-subtle);
+    background: var(--s-bg-elevated);
+    font-size: 12.5px;
+    margin-top: 10px;
+  }
+  .callout-box.danger { border-color: color-mix(in oklch, var(--s-danger) 55%, transparent); background: var(--s-danger-soft); }
+  .callout-box.ok { border-color: color-mix(in oklch, var(--s-ok) 48%, transparent); background: var(--s-ok-soft); }
+  .callout-box.warn { border-color: color-mix(in oklch, var(--s-accent-2) 50%, transparent); background: var(--s-warn-soft); }
+
+  /* Account pool & CapabilityRouter */
+  .acct-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  @media (max-width: 720px) { .acct-grid { grid-template-columns: 1fr; } }
+  .acct-card {
+    background: var(--s-bg-elevated);
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 10px;
+    padding: 10px 12px;
+    transition: border-color .2s, transform .2s;
+  }
+  .acct-card.routed { border-color: var(--s-ok); box-shadow: 0 0 0 1px color-mix(in oklch, var(--s-ok) 35%, transparent); }
+  .bar-track { height: 6px; border-radius: 999px; background: color-mix(in oklch, var(--s-ink-primary) 12%, transparent); overflow: hidden; margin-top: 5px; }
+  .bar-fill { height: 100%; background: var(--s-accent); border-radius: 999px; transition: width .25s var(--p-ease-out-expo); }
+  .trace-log {
+    margin-top: 12px;
+    border-radius: 10px;
+    background: var(--s-code-bg);
+    color: oklch(0.92 0.01 255);
+    border: 1px solid var(--s-border-subtle);
+    padding: 11px 13px;
+    font-family: var(--p-font-mono);
+    font-size: 12px;
+    max-height: 170px;
+    overflow: auto;
+    display: grid;
+    gap: 5px;
+  }
+
+  /* Troubleshooting details drawer */
+  .trouble-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  @media (max-width: 820px) { .trouble-grid { grid-template-columns: 1fr; } }
+  details.t-card {
+    background: var(--s-bg-elevated);
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 11px;
+    padding: 11px 14px;
+  }
+  details.t-card summary {
+    cursor: pointer;
+    list-style: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    font-weight: 700;
+  }
+  details.t-card .t-body {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--s-border-subtle);
+    font-size: 12.5px;
+    display: grid;
+    gap: 5px;
+    color: var(--s-ink-muted);
+  }
+  details.t-card .t-body b { color: var(--s-ink-primary); }
+
+  /* Protocol Analyzer (Lab 02) */
+  .frame-timeline {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 12px;
+  }
+  @media (max-width: 900px) { .frame-timeline { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .frame-btn {
+    padding: 8px 6px;
+    border-radius: 9px;
+    border: 1px solid var(--s-border-subtle);
+    background: var(--s-bg-elevated);
+    cursor: pointer;
+    text-align: left;
+    transition: border-color .15s, background .15s;
+  }
+  .frame-btn.active { border-color: var(--s-accent); background: var(--s-accent-soft); }
+  .frame-btn .f-num { font-family: var(--p-font-mono); font-size: 11px; color: var(--s-accent); font-weight: 700; }
+  .frame-btn .f-lbl { font-size: 12px; font-weight: 600; margin-top: 2px; color: var(--s-ink-primary); }
+
+  .packet-box {
+    background: var(--s-code-bg);
+    color: oklch(0.92 0.01 255);
+    border-radius: 10px;
+    border: 1px solid var(--s-border-subtle);
+    padding: 12px 14px;
+    font-family: var(--p-font-mono);
+    font-size: 12px;
+    line-height: 1.55;
+    max-height: 290px;
+    overflow: auto;
+  }
+  .pkt-line {
+    display: block;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 3px 7px;
+    cursor: pointer;
+    color: inherit;
+    font: inherit;
+  }
+  .pkt-line:hover { background: oklch(1 0 0 / 0.06); }
+  .pkt-line.active { background: color-mix(in oklch, var(--s-accent) 24%, transparent); border-color: color-mix(in oklch, var(--s-accent) 55%, transparent); }
+  .pkt-k { color: oklch(0.79 0.14 205); }
+  .pkt-v { color: oklch(0.84 0.14 148); }
+
+  .lamp-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  .lamp {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    background: var(--s-bg-elevated);
+    border: 1px solid var(--s-border-subtle);
+    font-size: 12px;
+  }
+  .lamp-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--s-ok); box-shadow: 0 0 8px var(--s-ok); flex: none; }
+  .lamp.fault { border-color: color-mix(in oklch, var(--s-danger) 55%, transparent); background: var(--s-danger-soft); }
+  .lamp.fault .lamp-dot { background: var(--s-danger); box-shadow: 0 0 8px var(--s-danger); }
+
+  /* Tactile Chaos Switches */
+  .switch-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: var(--s-bg-elevated);
+    border: 1px solid var(--s-border-subtle);
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .switch-row:has(input:checked) {
+    border-color: color-mix(in oklch, var(--s-danger) 60%, transparent);
+    background: var(--s-danger-soft);
+  }
+  .switch-pill {
+    position: relative;
+    width: 44px;
+    height: 24px;
+    border-radius: 999px;
+    background: color-mix(in oklch, var(--s-ink-primary) 22%, transparent);
+    flex: none;
+    transition: background .2s;
+  }
+  .switch-pill::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: var(--s-ink-primary);
+    transition: transform .2s var(--p-ease-out-expo);
+  }
+  .switch-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .switch-row input:checked + .switch-pill { background: var(--s-danger); }
+  .switch-row input:checked + .switch-pill::after { transform: translateX(20px); }
+
+  /* Lab 03 RoverKit Parts & Assembly */
+  .bays-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    transition: gap .35s var(--p-ease-out-expo), transform .35s var(--p-ease-out-expo);
+  }
+  .bays-grid.exploded { gap: 22px; }
+  @media (max-width: 960px) { .bays-grid { grid-template-columns: 1fr; } }
+  .bay-col {
+    background: color-mix(in oklch, var(--s-bg-canvas) 62%, var(--s-bg-surface));
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 12px;
+    padding: 12px;
+    display: grid;
+    gap: 8px;
+    align-content: start;
+    transition: transform .35s var(--p-ease-out-expo), border-color .25s;
+  }
+  .bays-grid.exploded .bay-col:nth-child(1) { transform: translate(-4px, -4px); }
+  .bays-grid.exploded .bay-col:nth-child(3) { transform: translate(4px, 4px); }
+  .part-card {
+    text-align: left;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--s-border-subtle);
+    background: var(--s-bg-elevated);
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    transition: border-color .15s, transform .15s, background .15s;
+  }
+  .part-card:hover { border-color: var(--s-accent); transform: translateX(2px); }
+  .part-card.active { border-color: var(--s-accent); background: var(--s-accent-soft); }
+  .part-card.linked { border-color: var(--s-accent-2); background: var(--s-warn-soft); }
+  .part-card.assembled { box-shadow: inset 3px 0 0 0 var(--s-ok); }
+
+  .code-line {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 4px 6px;
+    font-family: var(--p-font-mono);
+    font-size: 12px;
+    color: inherit;
+    cursor: pointer;
+  }
+  .code-line:hover { background: oklch(1 0 0 / 0.06); }
+  .code-line.active { background: color-mix(in oklch, var(--s-accent) 24%, transparent); border-color: color-mix(in oklch, var(--s-accent) 55%, transparent); }
+
+  .asm-step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    border: 1px solid var(--s-border-subtle);
+    background: var(--s-bg-elevated);
+    margin-bottom: 7px;
+    font-size: 12.5px;
+  }
+  .asm-step.done { border-color: color-mix(in oklch, var(--s-ok) 48%, transparent); background: var(--s-ok-soft); }
+
+  .quiz-q {
+    background: var(--s-bg-elevated);
+    border: 1px solid var(--s-border-subtle);
+    border-radius: 12px;
+    padding: 13px;
+    margin-bottom: 10px;
+  }
+  .quiz-opts { display: grid; gap: 6px; margin-top: 9px; }
+  .quiz-opt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--s-border-subtle);
+    background: var(--s-bg-surface);
+    cursor: pointer;
+    font-size: 12.5px;
+    text-align: left;
+  }
+  .quiz-opt:hover { border-color: var(--s-accent); }
+  .quiz-opt.correct { border-color: var(--s-ok); background: var(--s-ok-soft); }
+  .quiz-opt.wrong { border-color: var(--s-danger); background: var(--s-danger-soft); }
+}
+
+@layer motion {
+  @keyframes dashFlow {
+    to { stroke-dashoffset: -20; }
+  }
+  @supports (animation-timeline: scroll()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .scroll-progress {
+        animation: growProgress linear both;
+        animation-timeline: scroll(root block);
+      }
+      @keyframes growProgress {
+        from { transform: scaleX(0); }
+        to { transform: scaleX(1); }
+      }
+    }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    details.t-card::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      block-size: 0;
+      transition: block-size .28s var(--p-ease-out-expo), content-visibility .28s;
+      transition-behavior: allow-discrete;
+    }
+    details.t-card[open]::details-content { block-size: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+      scroll-behavior: auto !important;
+    }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) {
+      animation: none !important;
+    }
+  }
+}
+</style>
+</head>
+<body>
+<div class="scroll-progress" aria-hidden="true"></div>
+<svg class="ambient-grain" aria-hidden="true">
+  <filter id="grainFilter"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/></filter>
+  <rect width="100%" height="100%" filter="url(#grainFilter)"/>
+</svg>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="brand-cluster">
+      <div class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+      </div>
+      <div>
+        <div class="brand-title">NotebookLM-Fleet · 工程交互学习实验室</div>
+        <div class="brand-sub">三项目融合实战：NotebookLM-Fleet × Colab-Cloud-Relay × BaiduPan-MCP</div>
+      </div>
+    </div>
+
+    <nav class="lab-tabs" aria-label="交互实验室切换">
+      <a class="lab-tab active" href="#/scale" data-lab="scale" onclick="event.preventDefault();switchLab('scale')">
+        <span class="tab-idx">01</span>
+        <span>架构演进与吞吐仿真</span>
+      </a>
+      <a class="lab-tab" href="#/protocol" data-lab="protocol" onclick="event.preventDefault();switchLab('protocol')">
+        <span class="tab-idx">02</span>
+        <span>协议示波与混沌故障仪</span>
+      </a>
+      <a class="lab-tab" href="#/assembly" data-lab="assembly" onclick="event.preventDefault();switchLab('assembly')">
+        <span class="tab-idx">03</span>
+        <span>套件拆解与装配工作台</span>
+      </a>
+    </nav>
+
+    <div class="top-utils">
+      <span class="pill accent num" id="globalQuizBadge">通关测验 0 / 6</span>
+      <button type="button" class="btn sm" id="btnLearnTheme" onclick="toggleLearnTheme()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        <span id="learnThemeLabel">切换暖纸工坊</span>
+      </button>
+      <a class="btn sm" href="/">返回 Fleet 控制台</a>
+    </div>
+  </div>
+</header>
+
+<main class="page-wrap">
+  <!-- ======================== LAB 01: SCALE ======================== -->
+  <section class="lab-view active" id="labScale">
+    <div class="hero-strip">
+      <div>
+        <div class="hero-kicker">LAB 01 // DESIGNED TO SCALE × BYTE-SIZED ALGORITHMS</div>
+        <h1>从单机痛点到 TB 级跨云 AI 资料中枢</h1>
+        <p>沿着真实工程演进轨迹，亲手调节数据体量、代理模式与并发分片，亲眼观察为什么这套系统必须由 <b>NotebookLM-Fleet</b>、<b>Colab-Cloud-Relay</b> 与 <b>BaiduPan-MCP</b> 三部分协同。</p>
+      </div>
+      <div class="hero-stats">
+        <div class="mini-stat"><div class="lbl">核心数据表</div><div class="val num">10 张 WAL</div></div>
+        <div class="mini-stat"><div class="lbl">Colab 日安全阀</div><div class="val num">700 GB / 750</div></div>
+        <div class="mini-stat"><div class="lbl">实测跑通延迟</div><div class="val num">11.6 s</div></div>
+      </div>
+    </div>
+
+    <div class="editorial-split">
+      <aside class="rail-sticky">
+        <div style="font-size:12px;font-weight:700;color:var(--s-ink-muted);letter-spacing:.04em">演进阶段索引 01–06</div>
+        <div class="rail-list" id="evoRailList"></div>
+        <div style="display:flex;gap:6px">
+          <button type="button" class="btn sm" style="flex:1" onclick="stepEvo(-1)">上一步</button>
+          <button type="button" class="btn primary sm" id="btnEvoAuto" onclick="toggleEvoAuto()">自动演进</button>
+          <button type="button" class="btn sm" style="flex:1" onclick="stepEvo(1)">下一步</button>
+        </div>
+      </aside>
+
+      <div>
+        <div class="card elevated">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title" id="evoStageTitle">01 · 跨云断点起点</h2>
+              <p class="card-sub" id="evoStageDesc"></p>
+            </div>
+            <span class="pill accent num" id="evoStageBadge">STAGE 01 / 06</span>
+          </div>
+
+          <div class="svg-stage">
+            <svg viewBox="0 0 880 250" role="img" aria-label="系统架构演进动态拓扑图">
+              <defs>
+                <marker id="arrowAccent" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="currentColor"/>
+                </marker>
+              </defs>
+              <!-- Wires -->
+              <path id="ewBaiduToLocal" class="flow-wire" d="M 190 95 L 335 95"/>
+              <path id="ewLocalToDrive" class="flow-wire" d="M 525 95 L 675 95"/>
+              <path id="ewBaiduToColab" class="flow-wire" d="M 110 132 C 110 212, 430 212, 430 198"/>
+              <path id="ewColabToDrive" class="flow-wire" d="M 525 190 C 610 190, 720 175, 755 135"/>
+              <path id="ewDriveToNlm" class="flow-wire" d="M 760 60 C 760 22, 520 22, 430 22 C 330 22, 180 24, 150 56"/>
+
+              <!-- Nodes -->
+              <g id="enBaidu">
+                <rect id="enBaiduBox" class="node-box" x="24" y="58" width="166" height="74" rx="10"/>
+                <text class="node-title" x="40" y="88">百度网盘 SVIP10</text>
+                <text class="node-sub" x="40" y="108">pan.baidu.com / d.pcs</text>
+              </g>
+              <g id="enLocal">
+                <rect id="enLocalBox" class="node-box" x="335" y="58" width="190" height="74" rx="10"/>
+                <text class="node-title" x="351" y="88" id="enLocalTitle">本机 TUN / Fleet 中枢</text>
+                <text class="node-sub" x="351" y="108" id="enLocalSub">127.0.0.1:8765 · SQLite WAL</text>
+              </g>
+              <g id="enColab">
+                <rect id="enColabBox" class="node-box" x="335" y="156" width="190" height="70" rx="10"/>
+                <text class="node-title" x="351" y="185" id="enColabTitle">Colab / OpenList 云端</text>
+                <text class="node-sub" x="351" y="205">Google 机房直连 · 0 VPN</text>
+              </g>
+              <g id="enDrive">
+                <rect id="enDriveBox" class="node-box" x="675" y="58" width="180" height="74" rx="10"/>
+                <text class="node-title" x="691" y="88">Google Drive / NLM</text>
+                <text class="node-sub" x="691" y="108">NLM_Hub 五目录 · AI Studio</text>
+              </g>
+              <text id="evoWireLabel" x="440" y="242" text-anchor="middle" class="node-sub">当前数据路径：初始化观测中</text>
+            </svg>
+          </div>
+
+          <div class="kpi-row">
+            <div class="kpi-box"><div class="k-lbl">本机磁盘占用</div><div class="k-val num" id="evoKpiDisk">—</div></div>
+            <div class="kpi-box"><div class="k-lbl">VPN 代理流量</div><div class="k-val num" id="evoKpiVpn">—</div></div>
+            <div class="kpi-box"><div class="k-lbl">关键工程机制</div><div class="k-val" id="evoKpiMech" style="font-size:13.5px">—</div></div>
+            <div class="kpi-box"><div class="k-lbl">系统健壮性评级</div><div class="k-val" id="evoKpiHealth" style="font-size:13.5px">—</div></div>
+          </div>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Playable Throughput Simulator -->
+          <div class="card span-7">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">可把玩传输吞吐与代理冲突仿真台</h3>
+                <p class="card-sub">调节规模、TUN Fake-IP 开关与引擎类型，实时观察硬盘、VPN 与限流阈值变化</p>
+              </div>
+              <span class="pill accent">实时因果推演</span>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-label">
+                <span>待同步资料总规模</span>
+                <span class="num pill accent" id="simSizeVal">120 GB</span>
+              </div>
+              <input type="range" id="simSize" min="10" max="3000" step="10" value="120" oninput="updateSimulator()">
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-label">
+                <span>本地代理模式</span>
+                <span class="num" id="simProxyText">直连正常</span>
+              </div>
+              <div class="seg-row">
+                <button type="button" class="seg-btn active" id="btnProxyDirect" onclick="setSimProxy('direct')">直连 / 已配分流</button>
+                <button type="button" class="seg-btn" id="btnProxyTun" onclick="setSimProxy('tun')">开启 TUN Fake-IP (198.18.x.x)</button>
+              </div>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-label">
+                <span>三引擎选型</span>
+                <span class="num" id="simRangesVal">4 并发分片</span>
+              </div>
+              <div class="seg-row" style="margin-bottom:8px">
+                <button type="button" class="seg-btn active" id="btnEngLocal" onclick="setSimEngine('local')">引擎 1 · 本机 SVIP10</button>
+                <button type="button" class="seg-btn" id="btnEngColab" onclick="setSimEngine('colab')">引擎 2 · Colab 零 VPN</button>
+                <button type="button" class="seg-btn" id="btnEngOpenlist" onclick="setSimEngine('openlist')">引擎 3 · OpenList 云中继</button>
+              </div>
+              <input type="range" id="simRanges" min="1" max="8" step="1" value="4" oninput="updateSimulator()">
+            </div>
+
+            <div class="kpi-row" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+              <div class="kpi-box"><div class="k-lbl">本机磁盘临时占用</div><div class="k-val num" id="simDiskOut">—</div></div>
+              <div class="kpi-box"><div class="k-lbl">VPN 隧道消耗</div><div class="k-val num" id="simVpnOut">—</div></div>
+              <div class="kpi-box"><div class="k-lbl">预计执行轮次</div><div class="k-val num" id="simDaysOut">—</div></div>
+            </div>
+
+            <div id="simAlertBox" class="callout-box ok">正在初始化仿真结论...</div>
+            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap" id="simRuleRow" hidden>
+              <code class="mono" style="font-size:11.5px;padding:6px 9px;background:var(--s-code-bg);color:oklch(0.92 0.01 255);border-radius:7px;flex:1">DOMAIN-SUFFIX,baidupcs.com,DIRECT</code>
+              <button type="button" class="btn sm" onclick="copyTunRule()">复制 Clash 分流规则</button>
+            </div>
+          </div>
+
+          <!-- CapabilityRouter & Quota Pool Simulator -->
+          <div class="card span-5">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">CapabilityRouter 智能路由模拟</h3>
+                <p class="card-sub">点击下发不同类型任务，观测双通道分流、语种归一化与 5h/周配额防风控调度</p>
+              </div>
+              <button type="button" class="btn sm" onclick="resetQuotaPool()">重置配额</button>
+            </div>
+
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">
+              <button type="button" class="btn sm primary" onclick="dispatchRouteTask('ingest')">建本 / 导入 120MB PDF</button>
+              <button type="button" class="btn sm" onclick="dispatchRouteTask('studio_zh')">生成 Audio + 简报 (zh-Hans)</button>
+              <button type="button" class="btn sm" onclick="dispatchRouteTask('cinematic')">生成 Cinematic Video</button>
+            </div>
+
+            <div class="acct-grid" id="quotaPoolGrid"></div>
+            <div class="trace-log" id="routerTraceLog">
+              <div>[READY] 等待点击上方任务下发按钮，实时观察 CapabilityRouter 路由决策...</div>
+            </div>
+          </div>
+
+          <!-- 8 Troubleshooting Cases -->
+          <div class="card span-12">
+            <div class="card-head">
+              <div>
+                <h3 class="card-title">8 大工程排障案例交互诊断抽屉</h3>
+                <p class="card-sub">均来自项目真实迭代中踩过的核心边界问题：展开任意条目查看「现象 → 底层根因 → 工程解药」</p>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap" id="troubleFilterBar">
+                <button type="button" class="seg-btn active" onclick="filterTroubles('all', this)">全部 8 项</button>
+                <button type="button" class="seg-btn" onclick="filterTroubles('network', this)">网络与云盘</button>
+                <button type="button" class="seg-btn" onclick="filterTroubles('windows', this)">Windows 平台</button>
+                <button type="button" class="seg-btn" onclick="filterTroubles('protocol', this)">协议与前端</button>
+              </div>
+            </div>
+            <div class="trouble-grid" id="troubleDrawerGrid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== LAB 02: PROTOCOL ======================== -->
+  <section class="lab-view" id="labProtocol">
+    <div class="hero-strip">
+      <div>
+        <div class="hero-kicker">LAB 02 // PROTOCOL EXPLORER × ELECTRONICS 101</div>
+        <h1>零服务器协议与 FUSE 状态机解剖仪</h1>
+        <p>以真实通过完整性校验的工单 <span class="mono">CR-5e66fd0e12</span>（<span class="num">28,118 B</span>，耗时 <span class="num">11.6s</span>）为标本，逐帧追踪无公网 IP 原子队列、零明文密钥与 FUSE 刷盘回收全流程。</p>
+      </div>
+      <div class="hero-stats">
+        <div class="mini-stat"><div class="lbl">当前协议帧</div><div class="val num" id="protoHeroFrame">01 / 07</div></div>
+        <div class="mini-stat"><div class="lbl">Colab 算力表</div><div class="val num" id="protoComputeGauge">0.00 CU/h</div></div>
+        <div class="mini-stat"><div class="lbl">安全不变量</div><div class="val num" id="protoInvariantScore">4 / 4 OK</div></div>
+      </div>
+    </div>
+
+    <div class="card elevated">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title" id="protoFrameHeading">Frame 01 · 原子入队 (.tmp -> replace)</h2>
+          <p class="card-sub" id="protoFrameDesc"></p>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <button type="button" class="btn sm" onclick="stepProto(-1)">上一帧</button>
+          <button type="button" class="btn primary sm" id="btnProtoAuto" onclick="toggleProtoAuto()">自动播放 7 帧</button>
+          <button type="button" class="btn sm" onclick="stepProto(1)">下一帧</button>
+        </div>
+      </div>
+
+      <div class="svg-stage">
+        <svg viewBox="0 0 880 175" role="img" aria-label="零服务器四节点协议信号总线">
+          <path id="pwLocalToBus" class="flow-wire" d="M 196 86 L 266 86"/>
+          <path id="pwBusToColab" class="flow-wire" d="M 454 86 L 520 86"/>
+          <path id="pwColabToBaidu" class="flow-wire" d="M 678 86 L 742 86"/>
+          <path id="pwColabToBus" class="flow-wire" d="M 598 122 C 598 158, 360 158, 360 124"/>
+
+          <g>
+            <rect id="pnLocalBox" class="node-box" x="18" y="48" width="178" height="76" rx="10"/>
+            <text class="node-title" x="32" y="78">本机 FastAPI</text>
+            <text class="node-sub" x="32" y="98">127.0.0.1 · Localhost Only</text>
+          </g>
+          <g>
+            <rect id="pnBusBox" class="node-box" x="266" y="48" width="188" height="76" rx="10"/>
+            <text class="node-title" x="282" y="78">Drive FUSE 队列总线</text>
+            <text class="node-sub" x="282" y="98">ColabCloudRelay/{queue,done}</text>
+          </g>
+          <g>
+            <rect id="pnColabBox" class="node-box" x="520" y="48" width="158" height="76" rx="10"/>
+            <text class="node-title" x="536" y="78">Colab Ultra 容器</text>
+            <text class="node-sub" x="536" y="98" id="pnColabStateSub">等待领单 · 内存仅取密</text>
+          </g>
+          <g>
+            <rect id="pnBaiduBox" class="node-box" x="742" y="48" width="120" height="76" rx="10"/>
+            <text class="node-title" x="756" y="78">百度 CDN</text>
+            <text class="node-sub" x="756" y="98">dlink / d.pcs</text>
+          </g>
+          <text id="protoBusCaption" x="440" y="166" text-anchor="middle" class="node-sub">总线信号待命中</text>
+        </svg>
+      </div>
+
+      <div class="frame-timeline" id="protoTimeline"></div>
+    </div>
+
+    <div class="bento-grid">
+      <div class="card span-7">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">实时报文与状态解码器 (点击字段查看源码原理解析)</h3>
+            <p class="card-sub" id="protoPayloadFile">当前观测对象：queue/CR-5e66fd0e12.json</p>
+          </div>
+          <span class="pill accent">Packet Inspector</span>
+        </div>
+        <div class="packet-box" id="protoPacketLines"></div>
+        <div class="callout-box" id="protoFieldDetail" style="margin-top:10px">点击上方 JSON 中的任意字段行，查看对应的工程保证与字段语义。</div>
+      </div>
+
+      <div class="card span-5">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">安全指示灯与混沌故障注入拨码盘</h3>
+            <p class="card-sub">拨动下方 4 个开关，模拟异常并观察防护机制触发</p>
+          </div>
+        </div>
+
+        <div class="lamp-grid" id="protoLampsGrid">
+          <div class="lamp" id="lampSecret"><span>Zero-Secret 零明文</span><span class="lamp-dot"></span></div>
+          <div class="lamp" id="lampLocal"><span>127.0.0.1 回环隔离</span><span class="lamp-dot"></span></div>
+          <div class="lamp" id="lampAtomic"><span>.tmp -> replace() 原子写</span><span class="lamp-dot"></span></div>
+          <div class="lamp" id="lampFuse"><span>os.sync() FUSE 刷盘</span><span class="lamp-dot"></span></div>
+        </div>
+
+        <label class="switch-row">
+          <div>
+            <div style="font-size:12.5px;font-weight:700">SW-01 注入本机 TUN Fake-IP (198.18.0.0/15)</div>
+            <div style="font-size:11.5px;color:var(--s-ink-muted)">测试 d.pcs.baidu.com TLS 握手失败与 Colab 云端豁免对比</div>
+          </div>
+          <input type="checkbox" id="swTun" onchange="applyChaosSwitches()">
+          <span class="switch-pill"></span>
+        </label>
+
+        <label class="switch-row">
+          <div>
+            <div style="font-size:12.5px;font-weight:700">SW-02 关闭 .tmp 临时文件直接覆盖写 JSON</div>
+            <div style="font-size:11.5px;color:var(--s-ink-muted)">模拟 DriveFS 客户端在写入半途读取导致 JSONDecodeError</div>
+          </div>
+          <input type="checkbox" id="swAtomic" onchange="applyChaosSwitches()">
+          <span class="switch-pill"></span>
+        </label>
+
+        <label class="switch-row">
+          <div>
+            <div style="font-size:12.5px;font-weight:700">SW-03 跳过 os.sync() 直接 runtime.unassign()</div>
+            <div style="font-size:11.5px;color:var(--s-ink-muted)">模拟 Linux FUSE 脏页未上传云端前虚拟机销毁丢失文件</div>
+          </div>
+          <input type="checkbox" id="swFuse" onchange="applyChaosSwitches()">
+          <span class="switch-pill"></span>
+        </label>
+
+        <label class="switch-row">
+          <div>
+            <div style="font-size:12.5px;font-weight:700">SW-04 注入 920 GB 超限批量任务</div>
+            <div style="font-size:11.5px;color:var(--s-ink-muted)">触发 700 GB 单轮安全阀 paused_daily_limit 与次日 skip_existing</div>
+          </div>
+          <input type="checkbox" id="swQuota" onchange="applyChaosSwitches()">
+          <span class="switch-pill"></span>
+        </label>
+
+        <div class="trace-log" id="chaosLog" style="max-height:130px">
+          <div>[NOMINAL] 全部 4 项系统不变量工作正常，无故障注入。</div>
+        </div>
+      </div>
+
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">4 类多工单引擎协议结构对比器</h3>
+            <p class="card-sub">同一个永久笔记本 `Colab_Cloud_Relay.ipynb` 按工单 `kind` 字段切换 4 种云端作业能力</p>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap" id="kindTabs"></div>
+        </div>
+        <div id="kindDetailBox"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================== LAB 03: ASSEMBLY ======================== -->
+  <section class="lab-view" id="labAssembly">
+    <div class="hero-strip">
+      <div>
+        <div class="hero-kicker">LAB 03 // ROVERKIT × LEARN ARDUINO</div>
+        <h1>模块化工程套件拆解、装配与虚拟沙盒</h1>
+        <p>像组装硬件机器人套件一样拆解 3 大舱室 12 个软件零件：点击零件高亮 Pin-out 上下游连线、逐行点击源码注解，亲手完成 6 步装配并在沙盒里验证端到端入库。</p>
+      </div>
+      <div class="hero-stats">
+        <div class="mini-stat"><div class="lbl">核心组件数</div><div class="val num">12 模块</div></div>
+        <div class="mini-stat"><div class="lbl">装配进度</div><div class="val num" id="asmProgressStat">0 / 6</div></div>
+        <div class="mini-stat"><div class="lbl">测验通关</div><div class="val num" id="asmQuizStat">0 / 6</div></div>
+      </div>
+    </div>
+
+    <div class="bento-grid" style="margin-top:0">
+      <!-- Exploded Parts Explorer -->
+      <div class="card elevated span-7">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Parts Explorer · 三舱室 12 组件交互蓝图</h2>
+            <p class="card-sub">选中任意组件，自动用琥珀边线高亮其上下游依赖零件（Pin-out 连线映射）</p>
+          </div>
+          <button type="button" class="btn sm" id="btnExplodeToggle" onclick="toggleExplodedView()">切换爆炸分离视图</button>
+        </div>
+        <div class="bays-grid" id="partsBaysGrid"></div>
+      </div>
+
+      <!-- Pin-out & Annotated Code Inspector -->
+      <div class="card span-5">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title" id="partInspectorTitle">组件规格与逐行源码注解</h3>
+            <p class="card-sub" id="partInspectorSub">点击左侧任意组件查看接口契约与关键代码行</p>
+          </div>
+          <span class="pill accent" id="partInspectorBay">—</span>
+        </div>
+        <div id="partInspectorMeta" style="font-size:13px;display:grid;gap:6px;margin-bottom:10px"></div>
+        <div class="packet-box" id="partCodeLines" style="max-height:220px"></div>
+        <div class="callout-box ok" id="partCodeExplain" style="margin-top:10px">点击上方任意代码行，即可查看这一行背后的工程设计与防错意图。</div>
+      </div>
+
+      <!-- 6-Step Guided Assembly -->
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">6 步渐进式系统装配向导</h3>
+            <p class="card-sub">逐步安装底层底座、通道适配、插件挂钩与零警告云盘绑定</p>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button type="button" class="btn primary sm" onclick="advanceAssembly()">装配下一步</button>
+            <button type="button" class="btn sm" onclick="assembleAllSteps()">一键全装配</button>
+            <button type="button" class="btn sm" onclick="resetAssembly()">重置</button>
+          </div>
+        </div>
+        <div id="asmStepsList"></div>
+      </div>
+
+      <!-- Virtual Arena -->
+      <div class="card span-6">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">Virtual Arena · 端到端链路虚拟试跑</h3>
+            <p class="card-sub">选择真实场景资料包，演练文件如何穿过三引擎进入 `NLM_Hub` 并生成 Studio 产物</p>
+          </div>
+          <span class="pill accent" id="arenaStatusPill">待启动</span>
+        </div>
+
+        <div class="seg-row" style="margin-bottom:10px">
+          <button type="button" class="seg-btn active" id="arenaPkgPdf" onclick="selectArenaPkg('pdf')">120MB PDF 教材 (本机直传 + Official REST)</button>
+          <button type="button" class="seg-btn" id="arenaPkgHuge" onclick="selectArenaPkg('huge')">850GB 视频课 (Colab 零 VPN 分轮)</button>
+          <button type="button" class="seg-btn" id="arenaPkgUrl" onclick="selectArenaPkg('url')">海外论文直链 (url_to_gdrive 离线拉取)</button>
+        </div>
+
+        <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px">
+          <button type="button" class="btn primary" style="flex:1" onclick="runVirtualArena()">启动端到端推演</button>
+          <button type="button" class="btn sm" onclick="clearArenaLog()">清空日志</button>
+        </div>
+
+        <div class="trace-log" id="arenaLogBox" style="max-height:245px">
+          <div>[ARENA] 请选择一种测试资料包并点击「启动端到端推演」（若尚未装配将自动补齐步骤）。</div>
+        </div>
+      </div>
+
+      <!-- 6-Question Practical Quiz -->
+      <div class="card span-12">
+        <div class="card-head">
+          <div>
+            <h3 class="card-title">工程实战复盘过关测验 (6 题)</h3>
+            <p class="card-sub">答对后自动点亮进度徽章，并可一键跳转到对应的架构组件卡回顾原理</p>
+          </div>
+          <button type="button" class="btn sm" onclick="resetQuiz()">重做测验</button>
+        </div>
+        <div class="trouble-grid" id="quizGrid"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const LEARN_DATA = {
+  evoStages: [
+    {
+      num: "01",
+      short: "痛点起点",
+      title: "01 · 跨云断层：SVIP10 百度网盘 vs NotebookLM 云盘输入",
+      desc: "海量 PDF、课程视频与代码沉淀在百度网盘 SVIP10，而 NotebookLM 与官方 Gemini Notebook v1 仅支持从 Google Drive 或本地接口入库，缺乏自动桥梁。",
+      disk: "100% 全量落地",
+      vpn: "100% 双倍上行/下行",
+      mech: "人工下载再上传（耗时高）",
+      health: "阻塞 · 无法自动化",
+      wires: ["ewBaiduToLocal", "ewLocalToDrive", "ewDriveToNlm"],
+      nodes: { enBaidu: "active", enLocal: "active", enColab: "", enDrive: "ok" },
+      caption: "痛点起点：百度网盘资料必须先绕经本地 PC 落盘，再上传 Google Drive 才能喂给 NotebookLM"
+    },
+    {
+      num: "02",
+      short: "TUN Fake-IP 断流",
+      title: "02 · 代理冲突爆发：198.18.0.0/15 劫持导致 d.pcs.baidu.com 断流",
+      desc: "本机为访问 Google 开启代理 TUN 模式后，控制面 pan.baidu.com 返回 HTTP 200 误导用户以为正常，但实际承载文件下载的数据面 CDN (d.pcs.baidu.com) 在 Fake-IP 下直接抛出 SSLEOFError。",
+      disk: "阻塞中",
+      vpn: "TLS 握手异常中断",
+      mech: "probe_connectivity() 控制/数据面双探针",
+      health: "FAULT · SSLEOFError",
+      wires: ["ewBaiduToLocal"],
+      nodes: { enBaidu: "active", enLocal: "fault", enColab: "", enDrive: "" },
+      caption: "真实故障：TUN Fake-IP (198.18.0.0/15) 拦截数据面 CDN，引发 UNEXPECTED_EOF_WHILE_READING"
+    },
+    {
+      num: "03",
+      short: "本机 SVIP10 流式引擎",
+      title: "03 · 引擎 1：iter_walk_files 流式队列 + 4 并发 Range + 长路径前缀",
+      desc: "重构掉先全量扫树再下载的卡死设计：使用 asyncio.Queue(maxsize=64) 边遍历边下载；>=32MiB 文件 4 并发 8MiB 分块写 .bdpart；>32MiB 上传走 superfile2 4MiB 分片秒传；自动补齐 \\\\?\\ 前缀解决 Windows 260 字符上限。",
+      disk: "临时占用 .bdpart",
+      vpn: "仅直连分流后零代理",
+      mech: "4 并发 Range + 指数退避重试",
+      health: "高吞吐 · 日常百 GB 首选",
+      wires: ["ewBaiduToLocal", "ewLocalToDrive", "ewDriveToNlm"],
+      nodes: { enBaidu: "ok", enLocal: "active", enColab: "", enDrive: "ok" },
+      caption: "引擎 1 生效：Per-loop 连接池复用 + asyncio.Queue(64) + 8MiB Range 并发直传写入本地 DriveFS"
+    },
+    {
+      num: "04",
+      short: "Colab 零 VPN 云端",
+      title: "04 · 引擎 2：Colab-Cloud-Relay 机房内网直连 + 700GB 日安全阀",
+      desc: "让位于 Google 机房旁的 Colab 容器通过 drive.mount('/content/drive') 直接把百度 CDN 数据流写入 Google Drive，0 本机硬盘 / 0 VPN 流量；内置 700GB/天安全阀（避开 750GB 硬上限）+ skip_existing 秒跳断点续传。",
+      disk: "0 GB (零本机落盘)",
+      vpn: "0 GB (零家庭带宽)",
+      mech: "Drive FUSE 原子队列 + unassign() 回收",
+      health: "TB 级搬运首选 · 自动释放算力",
+      wires: ["ewBaiduToColab", "ewColabToDrive", "ewDriveToNlm"],
+      nodes: { enBaidu: "active", enLocal: "", enColab: "ok", enDrive: "ok" },
+      caption: "引擎 2 生效：Baidu CDN -> Google Colab Ultra -> Drive FUSE（本地电脑可随时合盖休眠）"
+    },
+    {
+      num: "05",
+      short: "三引擎协同矩阵",
+      title: "05 · 引擎 3 OpenList 远程中继 + Rclone WebDAV 补位",
+      desc: "当拥有常驻海外 VPS/NAS 时，可通过 OpenList 的 /api/fs/copy 或 Rclone WebDAV 形成第 3 条云端直拷路线，与本机 SVIP10、Colab 零 VPN 共同构成全天候可降级矩阵。",
+      disk: "0 GB (服务端对拷)",
+      vpn: "0 GB",
+      mech: "POST /api/bridge/openlist/copy",
+      health: "三引擎互补 · 任意环境可用",
+      wires: ["ewBaiduToLocal", "ewLocalToDrive", "ewBaiduToColab", "ewColabToDrive"],
+      nodes: { enBaidu: "active", enLocal: "ok", enColab: "ok", enDrive: "ok" },
+      caption: "三引擎矩阵：百 GB 日常用引擎 1，TB 级/TUN 受阻用引擎 2，常驻 NAS/VPS 用引擎 3"
+    },
+    {
+      num: "06",
+      short: "Fleet 大脑调度",
+      title: "06 · 控制中枢闭环：10 张 WAL 表 · NLM_Hub 五目录 · 双通道路由",
+      desc: "NotebookLM-Fleet 在本机 127.0.0.1:8765 统筹全局：NLM_Hub 五目录规范管理源与导出，CapabilityRouter 自动把建本/导入导流至 Official v1/MCP，把 Studio 算力路由至 Ultra/Pro 余量最高账号并强制 8–18s 防风控冷却。",
+      disk: "仅存轻量 SQLite DB",
+      vpn: "按需轻量 RPC 请求",
+      mech: "Official v1 + notebooklm-py 双通道",
+      health: "全自动生产级闭环",
+      wires: ["ewBaiduToColab", "ewColabToDrive", "ewDriveToNlm", "ewLocalToDrive"],
+      nodes: { enBaidu: "ok", enLocal: "active", enColab: "ok", enDrive: "ok" },
+      caption: "闭环达成：网盘入 Drive -> 02_Topics/Sources -> Official REST 导入 -> Ultra 账号生成 Studio 产物"
+    }
+  ],
+  troubles: [
+    { cat: "windows", title: "01 · 隔离桌面下浏览器 / 选框无响应", symptom: "Antigravity 隔离桌面服务内无法弹出 Chrome 或 WinForms 目录选择器超时 120s。", cause: "后台服务运行在非交互桌面 WinSta0\\exebox-*，窗口对用户不可见。", fix: "登录改生成桌面双击 .cmd + CDP 捕密；目录选择先检测 is_interactive_desktop() 并切换内置网页版 Google 云盘选择器。" },
+    { cat: "protocol", title: "02 · Studio 语言参数 zh-Hans 拒收与电影视频报错", symptom: "Studio 请求提交 zh-Hans 被官方 RPC 拒绝，cinematic_video 中文参数失败。", cause: "Google Wire 协议严格要求下划线格式 zh_Hans，且电影级视频接口限定特定英文策略。", fix: "在入队与重试双入口强制调用 normalize_studio_language()，并对 cinematic_video 执行 resolve_studio_language_for_kind() 护栏。" },
+    { cat: "windows", title: "03 · 多账号挂载 G:/H:/I: 云盘盘符错位", symptom: "本机登录了 3 个 Google 云盘账号时，Colab 插件默认扫描落入了错误的第一个盘符。", cause: "按盘符字母 C..Z 扫描默认取首项，与 Fleet 当前激活的 drive_library_root 不一致。", fix: "前端一键自动配置显式携带 STATE.colab.overview.gdrive.drive_library_root，强制对齐至目标云盘。" },
+    { cat: "network", title: "04 · GitHub Colab 链接触发“仍然运行”警告阻断", symptom: "从 colab.research.google.com/github/... 打开时弹出第三方不受信任弹窗，自动化易卡死。", cause: "Colab 对外链 GitHub 仓库默认启用交互式安全二次确认框。", fix: "将模板同步到本人 Google 云盘并绑定 colab_drive_url（https://colab.research.google.com/drive/...），实现零警告直开。" },
+    { cat: "network", title: "05 · TUN Fake-IP (198.18.x.x) 导致 SSLEOFError", symptom: "控制面 list/quota 返回 200，下载 d.pcs.baidu.com 却立刻报错断流。", cause: "Clash/Mihomo TUN 虚拟网卡将 CDN 解析为 Fake-IP 接管握手导致校验异常。", fix: "probe_connectivity() 主动双探针识别 198.18.0.0/15 并输出 DIRECT 分流规则，或直接切换 Colab 零 VPN 引擎。" },
+    { cat: "protocol", title: "06 · _sync_manifest.json 终态仍停留在 running", symptom: "工单已在 done/ 目录，打开目录内 _sync_manifest.json 却仍显示 status: 'running'。", cause: "早期版本先写 manifest 后算最终状态，未把汇总结论回填同步。", fix: "抽取纯函数 _compute_final_status(stats) 在落盘前统一计算并写入 manifest 与 done/<job_id>.json。" },
+    { cat: "windows", title: "07 · 深层文件夹同步触发 Windows 260 字符报错", symptom: "网盘深层嵌套路径加上 <Google Drive 根目录>\\ 前缀超过 MAX_PATH 写入失败。", cause: "Windows 传统 Win32 API 路径长度硬限 260 字符。", fix: "在 cloud_bridge.py 封装 _win_long_path()，路径 >= 240 字符自动追加 \\\\?\\ 或 \\\\?\\UNC\\ 扩展前缀。" },
+    { cat: "protocol", title: "08 · 中文输入法误触提交与动态 DOM ID 遗漏", symptom: "搜索框按回车选拼音候选词直接触发检索；改版前端偶发 null.addEventListener。", cause: "未校验 IME 组合状态，且脚本修改大量 HTML 后缺少静态 ID 审计。", fix: "统一加入 !e.isComposing && e.keyCode !== 229 防护，并以脚本自动化跑 node --check 与 DOM ID 零缺失校验。" }
+  ],
+  protoFrames: [
+    {
+      idx: 0,
+      num: "01",
+      short: "原子入队",
+      heading: "Frame 01 · 原子写盘入队 (.tmp -> replace)",
+      desc: "本机 Fleet 控制台将同步需求封装为工单 JSON，绝不含任何 BDUSS/STOKEN，先写同盘隐藏 .tmp 文件再调用 os.replace() 原子落入 queue/CR-5e66fd0e12.json。",
+      cu: "0.00 CU/h",
+      colabState: "未启动 · 容器休眠中",
+      wires: ["pwLocalToBus"],
+      nodes: { pnLocalBox: "active", pnBusBox: "ok", pnColabBox: "", pnBaiduBox: "" },
+      caption: "本机 127.0.0.1 -> ColabCloudRelay/queue/CR-5e66fd0e12.json（零明文、原子替换）",
+      file: "ColabCloudRelay/queue/CR-5e66fd0e12.json",
+      payload: [
+        { k: '"job_id"', v: '"CR-5e66fd0e12"', exp: "全局唯一工单编号，也是 queue/running/done 目录间迁移的唯一文件名锚点。" },
+        { k: '"kind"', v: '"baidu_to_gdrive"', exp: "作业引擎类型，决定 Colab 容器分派至百度拉流、回传、直链离线还是云盘整理流程。" },
+        { k: '"source_paths"', v: '["/Codex诊断报告/Codex诊断与易经迁移-完整报告.md"]', exp: "仅存放网盘相对路径，不含 Cookie、Token 或任何本机敏感绝对路径（Zero-Secret 不变量）。" },
+        { k: '"target_dir"', v: '"百度网盘同步/Colab实测验证"', exp: "相对 Google 云盘挂载根目录的目标子目录，容器写入 /content/drive/MyDrive/ 后同步落盘。" },
+        { k: '"auto_disconnect"', v: "true", exp: "核心防浪费开关：完成全部工单、校验且 FUSE 刷盘后立即释放 Colab 运行时。" },
+        { k: '"baidu_cookie_included"', v: "false (Zero-Secret)", exp: "队列 JSON 永不落盘 Cookie，避免经 Google Drive 云盘同步或 Git 仓库泄露账号凭证。" }
+      ]
+    },
+    {
+      idx: 1,
+      num: "02",
+      short: "内存取密",
+      heading: "Frame 02 · Colab 挂载 Drive 并从 Secrets 内存取密",
+      desc: "用户打开绑定在自有云盘的 Colab_Cloud_Relay.ipynb 后，容器挂载 /content/drive，并仅在内存中调用 google.colab.userdata.get('BAIDU_COOKIE') 读取凭证。",
+      cu: "1.85 CU/h",
+      colabState: "容器激活 · 内存加载 BAIDU_COOKIE",
+      wires: ["pwBusToColab"],
+      nodes: { pnLocalBox: "", pnBusBox: "active", pnColabBox: "active", pnBaiduBox: "" },
+      caption: "Colab 容器仅从托管 Secrets 内存读取 BAIDU_COOKIE，不写硬盘不打印日志",
+      file: "Notebook Runtime Environment (Memory Only)",
+      payload: [
+        { k: '"drive_mount_point"', v: '"/content/drive/MyDrive"', exp: "通过 Google 官方 drive.mount() 将云盘挂载为容器内的 Linux FUSE 文件系统。" },
+        { k: '"cookie_source"', v: '"userdata.get(\'BAIDU_COOKIE\')"', exp: "浏览器端由本机 127.0.0.1 白名单接口安全复制并粘贴进 Colab Secrets 一次，后续永久免粘贴复用。" },
+        { k: '"secret_in_disk"', v: "false", exp: "Cookie 全程仅存于进程内存字典中，工单回执与日志文件全部脱敏。" }
+      ]
+    },
+    {
+      idx: 2,
+      num: "03",
+      short: "领单与心跳",
+      heading: "Frame 03 · 工单迁入 running/ 与心跳遥测更新",
+      desc: "Colab 拉取 queue/ 下就绪工单原子移入 running/，并周期写回 worker_heartbeat.json 报告容器空闲内存、Google Drive 剩余可用空间（214.44 GB）及当前进度。",
+      cu: "1.85 CU/h",
+      colabState: "RUNNING · CR-5e66fd0e12",
+      wires: ["pwBusToColab", "pwColabToBus"],
+      nodes: { pnLocalBox: "", pnBusBox: "active", pnColabBox: "active", pnBaiduBox: "" },
+      caption: "工单 queue/ -> running/，Fleet 控制面板通过轮询 worker_heartbeat.json 感知云端状态",
+      file: "ColabCloudRelay/worker_heartbeat.json",
+      payload: [
+        { k: '"status"', v: '"running_ticket"', exp: "实时标明容器正在处理特定工单，Fleet 面板据此亮起绿灯。" },
+        { k: '"current_job_id"', v: '"CR-5e66fd0e12"', exp: "向本机面板通报当前锁定的工单 ID，防止重复触发。" },
+        { k: '"drive_free_gb"', v: "214.44", exp: "执行大文件搬运前实时上报云盘剩余空间，避免写满导致 FUSE 写入失败。" },
+        { k: '"ram_gb"', v: "12.7", exp: "容器可用 RAM 探测值，用于评估高并发 Range 分片缓存余量。" },
+        { k: '"baidu_cookie_ready"', v: "true", exp: "仅汇报“凭证就绪布尔态”，不回传任何真实 Cookie 字符。" }
+      ]
+    },
+    {
+      idx: 3,
+      num: "04",
+      short: "云端直连拉流",
+      heading: "Frame 04 · Google 机房内网直连百度 CDN 写入 .bdpart",
+      desc: "容器向 pan.baidu.com/api/download 申请签名 dlink，从 Google 机房万兆带宽直接拉取文件流，经安全文件名清洗后写入临时后缀 .bdpart，绕开一切本机 VPN/TUN。",
+      cu: "1.85 CU/h",
+      colabState: "STREAMING · 4 Workers / 4 Range",
+      wires: ["pwColabToBaidu", "pwColabToBus"],
+      nodes: { pnLocalBox: "", pnBusBox: "active", pnColabBox: "active", pnBaiduBox: "ok" },
+      caption: "百度 CDN -> Colab 内存流 -> Drive FUSE .bdpart（0 本机磁盘、0 家用带宽消耗）",
+      file: "Drive FUSE Temp Stream (.bdpart)",
+      payload: [
+        { k: '"dlink_channel"', v: '"pan.baidu.com/api/download (baidu_sign2)"', exp: "优先使用控制面签名直链配合 User-Agent 规避限速，失败可自动降级。" },
+        { k: '"temp_file"', v: '"Codex诊断与易经迁移-完整报告.md.bdpart"', exp: "先写入临时后缀 .bdpart，任何网络中断不会留下伪装成完整文件的残缺目标。" },
+        { k: '"bytes_streamed"', v: "28118", exp: "实测工单精确拉取 28,118 字节，>=32MiB 大文件时自动切换 4 并发 8MiB Range。" },
+        { k: '"daily_limit_gb"', v: "700 (Guard < 750 GB)", exp: "累计接近 700 GB 时自动暂停入库并返回 paused_daily_limit，避开 Google Drive 每日 750GB 封禁红线。" }
+      ]
+    },
+    {
+      idx: 4,
+      num: "05",
+      short: "逐文件核验",
+      heading: "Frame 05 · verify_transferred_files() 脱敏与字节级核验",
+      desc: "下载结束后重命名脱去 .bdpart 后缀，调用 verify_transferred_files() 逐个检查目标文件是否存在、无残留临时后缀，且 dest.stat().st_size == expected_size（28,118 == 28,118）。",
+      cu: "1.85 CU/h",
+      colabState: "VERIFYING · 字节一致性比对",
+      wires: ["pwColabToBus"],
+      nodes: { pnLocalBox: "", pnBusBox: "ok", pnColabBox: "active", pnBaiduBox: "" },
+      caption: "逐文件核验实测文件大小精确等于 28,118 B，且目录下无残余 .bdpart/.part",
+      file: "Verification Assertion Result",
+      payload: [
+        { k: '"verified_count"', v: "1", exp: "确认落盘且大小严格匹配源文件的文件总数。" },
+        { k: '"verification_passed"', v: "true", exp: "仅当无任何遗留 .bdpart、无缺失、字节全匹配时才为 true。" },
+        { k: '"dest_size_bytes"', v: "28118 (== expected_size: 28118)", exp: "字节级核对确保即便面对超长路径或 FUSE 挂载也没有静默截断。" }
+      ]
+    },
+    {
+      idx: 5,
+      num: "06",
+      short: "终态与刷盘",
+      heading: "Frame 06 · _compute_final_status() 统一回写 + os.sync() FUSE 刷盘",
+      desc: "调用共享纯函数 _compute_final_status(stats) 一并给 _sync_manifest.json 与 done/CR-5e66fd0e12.json 写入准确终态 completed，并执行 os.sync() 强制等待 Linux FUSE 缓存上传云端。",
+      cu: "1.85 CU/h",
+      colabState: "FLUSHING · os.sync() FUSE",
+      wires: ["pwColabToBus"],
+      nodes: { pnLocalBox: "", pnBusBox: "ok", pnColabBox: "ok", pnBaiduBox: "" },
+      caption: "关键修复：先算定终态再写 manifest 与 done 回执，随后 os.sync() 逼出 FUSE 脏页",
+      file: "ColabCloudRelay/done/CR-5e66fd0e12.json",
+      payload: [
+        { k: '"status"', v: '"completed"', exp: "由 _compute_final_status(stats) 计算生成，彻底消除了早期 manifest 残留 'running' 的状态滞后 Bug。" },
+        { k: '"completed / failed"', v: "1 / 0", exp: "精确汇总成功数与失败数，若局部失败自动给出 partial_failed。" },
+        { k: '"elapsed_sec"', v: "11.6", exp: "CR-5e66fd0e12 实测总耗时 11.6 秒。" },
+        { k: '"fuse_sync_flushed"', v: '"os.sync() + grace sleep"', exp: "Python 文件 close() 仅交给了内核 FUSE 缓冲，必须显式 os.sync() 等待同步客户端上传完成。" }
+      ]
+    },
+    {
+      idx: 6,
+      num: "07",
+      short: "算力切断回收",
+      heading: "Frame 07 · 回写 disconnected_after_verify 并 unassign() 释放容器",
+      desc: "全部缓存落盘无误后，写回终态心跳 worker_heartbeat.json，随即调用 Google 官方接口 google.colab.runtime.unassign() 主动销毁虚拟机，计算单元消耗即刻归零。",
+      cu: "0.00 CU/h (已释放)",
+      colabState: "DISCONNECTED · 算力已归零",
+      wires: ["pwColabToBus", "pwLocalToBus"],
+      nodes: { pnLocalBox: "ok", pnBusBox: "ok", pnColabBox: "ok", pnBaiduBox: "" },
+      caption: "闭环终态：status = 'disconnected_after_verify'，本机 DriveFS 实测 28,118 B 秒级到位，容器零空转",
+      file: "ColabCloudRelay/worker_heartbeat.json (Final)",
+      payload: [
+        { k: '"status"', v: '"disconnected_after_verify"', exp: "标识非崩溃断线，而是在校验并刷盘后优雅主动断开。" },
+        { k: '"auto_disconnected"', v: "true", exp: "由实测工单 CR-5e66fd0e12 在 19:39:46 真实触发验证，未浪费任何空闲计算单元。" },
+        { k: '"disconnect_reason"', v: '"已处理 1 个工单并完成文件完整性校验"', exp: "本机 Fleet 界面直接展示清晰可读的断开原因。" },
+        { k: '"runtime_action"', v: '"google.colab.runtime.unassign()"', exp: "立刻释放 GPU/高内存运行时配额。" }
+      ]
+    }
+  ],
+  ticketKinds: [
+    {
+      kind: "baidu_to_gdrive",
+      label: "baidu_to_gdrive (百度 -> 云盘)",
+      summary: "主力双向引擎：利用 Colab 机房直连把百度网盘大目录/课程包绕过本机 VPN 拉入 Google Drive，支持 700GB 日限额保护与增量 skip_existing。",
+      sample: `{
+  "kind": "baidu_to_gdrive",
+  "source_paths": ["/课程资料/全套视频与讲义"],
+  "target_dir": "百度网盘同步/课程精读",
+  "workers": 4, "parallel_ranges": 4, "daily_limit_gb": 700, "auto_disconnect": true
+}`
+    },
+    {
+      kind: "gdrive_to_baidu",
+      label: "gdrive_to_baidu (云盘 -> 百度)",
+      summary: "反向归档备份：把 Google Drive 或 NLM_Hub 导出的珍贵笔记/Studio 音视频打包回传百度网盘，>32MiB 文件自动切换 precreate 秒传校验与 superfile2 4MiB 分片。",
+      sample: `{
+  "kind": "gdrive_to_baidu",
+  "source_paths": ["NLM_Hub/03_Exports/全项目精讲报告.md"],
+  "target_dir": "/NotebookLM_反向归档",
+  "skip_existing": true, "auto_disconnect": true
+}`
+    },
+    {
+      kind: "url_to_gdrive",
+      label: "url_to_gdrive (海外直链离线拉取)",
+      summary: "零本机带宽离线下载器：直接提交 HuggingFace 权重、arXiv PDF 或数据集 HTTP/HTTPS 直链，由 Google Colab 万兆网络直拉写入云盘。",
+      sample: `{
+  "kind": "url_to_gdrive",
+  "urls": ["https://arxiv.org/pdf/2401.00001.pdf"],
+  "target_dir": "百度网盘同步/Colab离线直链",
+  "verify_sha256_or_size": true, "auto_disconnect": true
+}`
+    },
+    {
+      kind: "gdrive_organize",
+      label: "gdrive_organize (云盘大文件整理统计)",
+      summary: "无需本地同步整盘索引，直接在 Colab 挂载端快速扫描统计云盘体积分布与 Top 10 超大文件报告回传桌面面板。",
+      sample: `{
+  "kind": "gdrive_organize",
+  "source_paths": ["百度网盘同步"],
+  "exclude_patterns": ["*.tmp", "*.bdpart"],
+  "top_n": 10, "auto_disconnect": true
+}`
+    }
+  ],
+  parts: [
+    {
+      id: "fastapi", bay: "控制中枢舱 (Fleet)", name: "01 · FastAPI 生命周期中枢", role: "app/main.py · 127.0.0.1:8765",
+      deps: ["sqlite", "router", "relay_factory"],
+      detail: "启动时初始化 SQLite WAL、恢复因重启中断的 running 任务与网盘作业、创建 NLM_Hub 五目录、挂载 9 大路由及外部 Colab-Cloud-Relay 插件，并管理后台配额轮询与串行调度协程。",
+      code: [
+        { line: "@asynccontextmanager", exp: "采用 FastAPI 现代 lifespan 上下文替代废弃的 on_event，确保优雅启停后台循环。" },
+        { line: "await init_db(settings=cfg)", exp: "开启 SQLite WAL 模式与外键约束，并自动执行幂等表字段迁移。" },
+        { line: "await cloud_bridge_engine.recover_interrupted_jobs()", exp: "崩溃自愈：服务重启后自动把孤立中断的网盘传输作业置回可恢复态。" },
+        { line: "if _create_colab_relay_router is not None:", exp: "可插拔架构精髓：未安装插件包时主站照常运行，已安装即自动挂载。" },
+        { line: "    app.include_router(_create_colab_relay_router(prefix='/api/colab-relay'))", exp: "一行路由工厂注入，将外部独立开源仓库无缝融入工作区中枢。" }
+      ]
+    },
+    {
+      id: "sqlite", bay: "控制中枢舱 (Fleet)", name: "02 · SQLite WAL 十表底座", role: "app/schema.sql + app/db.py",
+      deps: ["fastapi", "hub", "scheduler"],
+      detail: "开启 PRAGMA journal_mode = WAL 与 busy_timeout = 30000 兼顾并发读写，维护 accounts、quota_snapshots、topics、notebooks、tasks、artifacts、app_settings、cloud_bridge_jobs、cloud_bridge_items、colab_jobs 十张表。",
+      code: [
+        { line: "PRAGMA journal_mode = WAL;", exp: "Write-Ahead Logging 允许前端高频读与后台调度器写互不阻塞。" },
+        { line: "PRAGMA foreign_keys = ON;", exp: "严格保证账号、笔记本、主题与产物间的引用完整性。" },
+        { line: "sqlite3.Connection.backup(dst)", exp: "在 drive_hub.py 中使用原生在线一致性备份 API 到 00_System/backups（保留最新 14 份），永不直接拷贝热库文件。" }
+      ]
+    },
+    {
+      id: "router", bay: "控制中枢舱 (Fleet)", name: "03 · CapabilityRouter 智能路由", role: "app/adapters/router.py",
+      deps: ["official", "nlmpy", "scheduler"],
+      detail: "按操作能力边界分流：建本与资料导入优先走官方 Channel 1a REST / 1b MCP 并可降级；Studio 生成调度到 5 小时与每周剩余额度最高的健康账号。",
+      code: [
+        { line: "if op in ('create_notebook', 'ingest_source'):", exp: "文档入库与建本属于高稳定 RPC，优先路由到 Official API / Remote MCP。" },
+        { line: "    return try_official_then_fallback(acct, op)", exp: "一旦官方 OAuth 未就绪或局部失败，自动降级到 Channel 2 保障任务不丢。" },
+        { line: "return pick_best_quota_account(pool, window='5h+weekly')", exp: "Studio 高算力生成优先选择 Ultra 与 5h/周窗口余量最充裕的账号。" }
+      ]
+    },
+    {
+      id: "official", bay: "控制中枢舱 (Fleet)", name: "04 · Official v1alpha / MCP", role: "official_api.py & official_mcp_client.py",
+      deps: ["router", "hub"],
+      detail: "2026-11 Google 官方 Gemini Notebook v1alpha REST API（支持 200MB 二进制 PDF/媒体直传）与官方 Remote MCP Streamable HTTP（notebook.googleapis.com/mcp），彻底告别网页端风控。",
+      code: [
+        { line: "ENDPOINT = 'https://notebook.googleapis.com/mcp'", exp: "官方 Remote MCP 采用标准 Streamable HTTP 握手，拉取官方 7 个标准工具定义。" },
+        { line: "upload_media_v1alpha(nb_id, file_path)", exp: "REST v1alpha 直接支持高达 200MB 的 PDF、音频、Markdown 来源二进制稳态导入。" }
+      ]
+    },
+    {
+      id: "nlmpy", bay: "控制中枢舱 (Fleet)", name: "05 · notebooklm-py Studio", role: "app/adapters/nlm_py_adapter.py",
+      deps: ["router", "hub", "scheduler"],
+      detail: "承担 Audio / Video / Cinematic Video / Slides / Infographic / Quiz / Flashcards / Mind Map / Reports 生成下载与归档，内置严格的语种归一化护栏。",
+      code: [
+        { line: "lang = normalize_studio_language(req.language) # zh-Hans -> zh_Hans", exp: "将前端或浏览器习惯的连字符 zh-Hans 强制转为 Google Wire 要求的下划线 zh_Hans。" },
+        { line: "lang, note = resolve_studio_language_for_kind('cinematic_video', lang)", exp: "cinematic_video 电影级生成按协议要求自动回落 'en' 并向用户记录明确提示，杜绝 RPC 报参错。" }
+      ]
+    },
+    {
+      id: "hub", bay: "控制中枢舱 (Fleet)", name: "06 · NLM_Hub 五目录规范", role: "app/core/drive_hub.py",
+      deps: ["sqlite", "official", "nlmpy", "queue"],
+      detail: "在 Google 云盘中固化 00_System/backups、01_Inbox、02_Topics/<主题>/{Sources,Artifacts}、03_Exports、04_Colab_Jobs 五大分区，所有入库与产物导出均做相对路径安全校验。",
+      code: [
+        { line: "00_System/backups -> sqlite online backup (keep 14)", exp: "自动化备份区，防止本地磁盘损坏丢失多账号与主题索引台账。" },
+        { line: "02_Topics/<topic>/{Sources, Artifacts}", exp: "原始语料与 Studio 产出物按主题严格分仓，配合 resolve_safe_subpath 杜绝 ../ 路径穿越。" }
+      ]
+    },
+    {
+      id: "queue", bay: "云端搬运舱 (Relay)", name: "07 · ColabQueueManager 队列", role: "colab_cloud_relay/queue.py",
+      deps: ["hub", "notebook", "relay_factory"],
+      detail: "无公网 IP 环境下的无服务器消息总线：围绕 ColabCloudRelay/{queue,running,done,failed} 与 worker_heartbeat.json 进行原子写、状态统计与安全审计。",
+      code: [
+        { line: "tmp.write_text(json.dumps(payload), encoding='utf-8')", exp: "必须先写入隐藏临时文件，防止 Google Drive 桌面端同步客户端抓到残缺文本。" },
+        { line: "tmp.replace(final_ticket_path)", exp: "同分区 os.replace() 是 POSIX/NTFS 原子操作，读者要么看见完整旧文件要么看见完整新文件。" }
+      ]
+    },
+    {
+      id: "notebook", bay: "云端搬运舱 (Relay)", name: "08 · Colab 永久守护笔记本", role: "Colab_Cloud_Relay.ipynb",
+      deps: ["queue", "baidu_client"],
+      detail: "一次导入 Google Drive 即可永久使用的零密钥守护单元：循环或单次从 Drive FUSE 领单、内存读 Secrets、跑 4 种作业、逐文件核验、FUSE 刷盘后 unassign() 回收算力。",
+      code: [
+        { line: "cookie = userdata.get('BAIDU_COOKIE')", exp: "敏感凭证绝不写入 .ipynb 单元格或队列 JSON，仅运行时在容器内存提取。" },
+        { line: "verify_transferred_files(manifest)", exp: "校验目标存在、无 .bdpart 残留且字节长度分毫不差。" },
+        { line: "os.sync(); time.sleep(grace_sec)", exp: "强迫 Linux FUSE 内核把已关闭文件的脏页推向 Google Drive 云端。" },
+        { line: "google.colab.runtime.unassign()", exp: "校验完即主动切断容器销毁 VM，最大化保护 Ultra 计算单元配额。" }
+      ]
+    },
+    {
+      id: "relay_factory", bay: "云端搬运舱 (Relay)", name: "09 · FastAPI 路由工厂插件", role: "create_colab_relay_router()",
+      deps: ["fastapi", "queue"],
+      detail: "把完整的 Colab 中继接口（status / config / auto-configure / open-colab / copy-cookie / jobs）打包为通用 FastAPI Router 工厂，支持任意项目一行嵌入，且对复制 Cookie 强校验 127.0.0.1 来源。",
+      code: [
+        { line: "if request.client.host not in ('127.0.0.1', '::1', 'localhost', 'testclient'):", exp: "Localhost-Only 强制护栏：阻止同一局域网设备或外部域名请求窃取本机 Cookie。" },
+        { line: "    raise HTTPException(status_code=403)", exp: "所有凭据敏感操作均收敛于本机闭环。" }
+      ]
+    },
+    {
+      id: "relay_mcp", bay: "云端搬运舱 (Relay)", name: "10 · 7 工具 FastMCP & CLI", role: "colab-relay-mcp / colab-relay",
+      deps: ["queue"],
+      detail: "使 Colab-Cloud-Relay 不依赖 NotebookLM-Fleet 也能被 Antigravity/Claude/Codex 等任意 AI 代理直接调用：提供入队、心跳查看、配置与直链离线下载等 7 个标准 MCP 工具。",
+      code: [
+        { line: "pip install -e ./Colab-Cloud-Relay", exp: "可独立安装为系统 CLI 与标准 stdio MCP Server，复用率 100%。" },
+        { line: "colab-relay enqueue --kind url_to_gdrive ...", exp: "支持命令行直接投递海外大文件离线拉取工单。" }
+      ]
+    },
+    {
+      id: "baidu_client", bay: "接入与平台舱 (Bridge)", name: "11 · BaiduPan SVIP10 流式引擎", role: "baidupan_adapter.py & cloud_bridge.py",
+      deps: ["notebook", "win_rt"],
+      detail: "集成控制面/数据面 TUN Fake-IP 双探针自诊、Per-loop 复用连接池、4 次指数退避、边扫边下 asyncio.Queue(64)、4 并发 8MiB Range 下载与 4MiB superfile2 分片秒传上传。",
+      code: [
+        { line: "if ip.startswith('198.18.'): flag_tun_fake_ip()", exp: "快速定位 d.pcs.baidu.com SSLEOFError 元凶并给出 Clash DIRECT 分流指导。" },
+        { line: "async with asyncio.Queue(maxsize=64) as q:", exp: "生产者边遍历子目录边入队，3 协程并发消费下载，大型网盘不再卡死 scanning。" }
+      ]
+    },
+    {
+      id: "win_rt", bay: "接入与平台舱 (Bridge)", name: "12 · Windows 隔离桌面与长路径", role: "win_runtime.py & browser_takeover.py",
+      deps: ["fastapi", "baidu_client"],
+      detail: "解决 Windows 下三大桌面难题：隔离会话 .cmd + CDP 浏览器接管登录、is_interactive_desktop() 防止后台挂起弹窗、_win_long_path() 自动加 \\\\?\\ 前缀与 sanitize_windows_filename() 非法文件名清洗。",
+      code: [
+        { line: "if not is_interactive_desktop(): raise NonInteractiveDesktopError(...)", exp: "彻底根治后台隔离桌面触发 WinForms FolderBrowserDialog 卡死 120s 超时的 Bug。" },
+        { line: "if len(resolved) >= 240: return '\\\\\\\\?\\\\' + resolved", exp: "突破 Windows 传统 260 字符路径长度限制，保护深层网盘目录同步。" }
+      ]
+    }
+  ],
+  asmSteps: [
+    { id: 1, title: "01 · 初始化 SQLite WAL 十表与 NLM_Hub 五目录", detail: "建立 00_System/backups（14 份在线一致 backup）、01_Inbox、02_Topics 与 WAL 并发库。", parts: ["fastapi", "sqlite", "hub"] },
+    { id: 2, title: "02 · 接入隔离桌面 CMD+CDP 与 Windows 长路径适配", detail: "打通多账号持久登录、is_interactive_desktop() 网页选夹与 \\\\?\\ 长路径护栏。", parts: ["win_rt", "baidu_client"] },
+    { id: 3, title: "03 · 启动 CapabilityRouter 双通道与 zh_Hans 语种护栏", detail: "配置 Official v1/MCP + notebooklm-py 智能路由，启用 8–18s 防风控串行调度。", parts: ["router", "official", "nlmpy"] },
+    { id: 4, title: "04 · 一行挂载 Colab-Cloud-Relay 路由工厂与原子队列", detail: "安装独立插件包并通过 include_router 注入 /api/colab-relay，初始化 ColabCloudRelay/。", parts: ["relay_factory", "queue", "relay_mcp"] },
+    { id: 5, title: "05 · 绑定自有云盘 colab_drive_url 与 Secrets BAIDU_COOKIE", detail: "跳过 GitHub 第三方警告弹框，完成零明文 Secret 一键复用。", parts: ["notebook"] },
+    { id: 6, title: "06 · 跑通端到端实测与自断容器闭环", detail: "工单 CR-5e66fd0e12（28,118 B）核验完成 -> os.sync() -> unassign() 算力归零。", parts: ["fastapi", "sqlite", "router", "official", "nlmpy", "hub", "queue", "notebook", "relay_factory", "relay_mcp", "baidu_client", "win_rt"] }
+  ],
+  quiz: [
+    {
+      q: "Q1 · 为什么 Colab-Cloud-Relay 选择 Google Drive 文件夹做队列，而不用本地数据库或 HTTP 回调？",
+      opts: ["Colab 容器无固定公网 IP，且本机无需内网穿透即可利用 Drive FUSE 实现零服务端双向消息总线", "因为 Python 在 Colab 里无法安装 sqlite3", "因为 HTTP 协议不支持传输 JSON"],
+      ans: 0,
+      part: "queue",
+      exp: "Colab 分配在 Google 临时内网容器中，本机 FastAPI 运行在 127.0.0.1；共享挂载的 Google Drive 充当天然消息总线，配合 .tmp -> replace() 即可零配置协同。"
+    },
+    {
+      q: "Q2 · 为什么写工单 JSON 和 worker_heartbeat.json 时必须先写 .tmp 再调用 os.replace()？",
+      opts: ["为了压缩 JSON 体积", "防止 Google Drive 桌面端同步客户端在写到一半时读出残缺截断的 JSON 导致解析崩溃", "为了自动加密 BDUSS"],
+      ans: 1,
+      part: "queue",
+      exp: "网盘同步客户端会实时监听文件变更；写入临时 .tmp 后同盘原子 replace()，确保任意时刻读取到的都是 100% 完整的 JSON。"
+    },
+    {
+      q: "Q3 · 为什么 Colab 校验完文件后，不能直接调用 unassign()，而必须先执行 os.sync() + 宽限等待？",
+      opts: ["os.sync() 用来清理内存泄漏", "Google Drive 在 Colab 内挂载为 Linux FUSE，Python 文件关闭不代表后台脏页已上传云端，跳过会丢文件", "为了多消耗一些计算单元"],
+      ans: 1,
+      part: "notebook",
+      exp: "FUSE 写入存在异步回写缓存，直接销毁容器会让尚未同步到 Google 云端服务器的缓冲块丢失。"
+    },
+    {
+      q: "Q4 · 当本机代理开启 TUN 模式时，为何 pan.baidu.com 正常但下载仍频繁报 SSLEOFError？",
+      opts: ["百度账号已过期", "TUN 虚拟网卡返回 198.18.0.0/15 Fake-IP 接管了数据面 CDN d.pcs.baidu.com 的 TLS 握手", "Google Drive 空间已满"],
+      ans: 1,
+      part: "baidu_client",
+      exp: "控制面 (200 OK) 与数据面 CDN (d.pcs.baidu.com) 走不同域名；遇到 198.18.x.x 时可配 DIRECT 直连规则或切到 Colab 零 VPN 引擎。"
+    },
+    {
+      q: "Q5 · 本机同时挂载 G:/、H:/、I:/ 三个 Google 云盘时，如何防止 Colab 插件落入错误的盘符？",
+      opts: ["删除其他两个 Google 账号", "一键配置时由前端显式传入 NotebookLM-Fleet 当前激活的主盘 drive_library_root", "随机挑一个盘符写入"],
+      ans: 1,
+      part: "hub",
+      exp: "按盘符字母自动扫描默认命中第一个挂载点（如 G:）；显式绑定 Fleet 的 drive_library_root 才能保证队列与文件落在同一个账号云盘。"
+    },
+    {
+      q: "Q6 · 为何后台服务触发 WinForms 目录弹窗会卡死 120 秒，而改用内置网页文件夹选择器即可秒开？",
+      opts: ["Windows 不支持 PowerShell", "后台服务运行在非交互隔离桌面 WinSta0\\exebox-* 中，系统弹窗打开在用户看不见的桌面上导致死等超时", "浏览器禁止读取任何 JSON"],
+      ans: 1,
+      part: "win_rt",
+      exp: "先调用 is_interactive_desktop() 识别隔离桌面，直接返回 fallback_web_picker: true 并打开基于 /api/bridge/gdrive/browse 的网页选夹弹窗。"
+    }
+  ]
+};
+
+let UI_STATE = {
+  lab: "scale",
+  evoIdx: 0,
+  evoTimer: null,
+  simProxy: "direct",
+  simEngine: "local",
+  troubleFilter: "all",
+  accounts: [
+    { name: "Ultra-Main", tier: "ULTRA", w5: 88, ww: 94 },
+    { name: "Pro-Worker", tier: "PRO", w5: 64, ww: 80 },
+    { name: "Free-Backup", tier: "FREE", w5: 25, ww: 72 }
+  ],
+  lastRoutedIdx: -1,
+  protoIdx: 0,
+  protoTimer: null,
+  protoFieldIdx: 0,
+  protoKind: "baidu_to_gdrive",
+  selectedPartId: "fastapi",
+  selectedCodeLine: 0,
+  exploded: false,
+  assembledStep: 0,
+  arenaPkg: "pdf",
+  quizAnswers: {}
+};
+
+function esc(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function toggleLearnTheme() {
+  const html = document.documentElement;
+  const next = html.getAttribute("data-theme") === "atelier" ? "obsidian" : "atelier";
+  const apply = () => {
+    html.setAttribute("data-theme", next);
+    try { localStorage.setItem("nlm_learn_theme", next); } catch (_) {}
+    document.getElementById("learnThemeLabel").textContent = next === "atelier" ? "切换黑曜石深色" : "切换暖纸工坊";
+  };
+  if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.startViewTransition(apply);
+  } else {
+    apply();
+  }
+}
+
+function switchLab(lab, syncHash = true) {
+  if (!["scale", "protocol", "assembly"].includes(lab)) lab = "scale";
+  const run = () => {
+    UI_STATE.lab = lab;
+    document.querySelectorAll(".lab-tab").forEach(b => b.classList.toggle("active", b.dataset.lab === lab));
+    document.getElementById("labScale").classList.toggle("active", lab === "scale");
+    document.getElementById("labProtocol").classList.toggle("active", lab === "protocol");
+    document.getElementById("labAssembly").classList.toggle("active", lab === "assembly");
+    if (syncHash) {
+      try { history.replaceState(null, "", "#/" + lab); } catch (_) { window.location.hash = "/" + lab; }
+    }
+  };
+  if (document.startViewTransition && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.startViewTransition(run);
+  } else {
+    run();
+  }
+}
+
+/* ---------------- LAB 01 ---------------- */
+function renderEvoRail() {
+  document.getElementById("evoRailList").innerHTML = LEARN_DATA.evoStages.map((s, i) => `
+    <button type="button" class="rail-item ${i === UI_STATE.evoIdx ? "active" : ""}" onclick="selectEvo(${i})">
+      <span class="tab-idx">${s.num}</span>
+      <span>${esc(s.short)}</span>
+    </button>
+  `).join("");
+}
+
+function selectEvo(idx) {
+  UI_STATE.evoIdx = Math.max(0, Math.min(LEARN_DATA.evoStages.length - 1, idx));
+  const st = LEARN_DATA.evoStages[UI_STATE.evoIdx];
+  renderEvoRail();
+  document.getElementById("evoStageTitle").textContent = st.title;
+  document.getElementById("evoStageDesc").textContent = st.desc;
+  document.getElementById("evoStageBadge").textContent = `STAGE ${st.num} / 06`;
+  document.getElementById("evoKpiDisk").textContent = st.disk;
+  document.getElementById("evoKpiVpn").textContent = st.vpn;
+  document.getElementById("evoKpiMech").textContent = st.mech;
+  document.getElementById("evoKpiHealth").textContent = st.health;
+  document.getElementById("evoWireLabel").textContent = st.caption;
+
+  ["ewBaiduToLocal", "ewLocalToDrive", "ewBaiduToColab", "ewColabToDrive", "ewDriveToNlm"].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.className.baseVal = "flow-wire";
+    if (st.wires.includes(id)) {
+      el.className.baseVal = st.nodes.enLocal === "fault" && id === "ewBaiduToLocal" ? "flow-wire fault" : "flow-wire active";
+    }
+  });
+  ["enBaidu", "enLocal", "enColab", "enDrive"].forEach(n => {
+    const box = document.getElementById(n + "Box");
+    if (!box) return;
+    const mode = st.nodes[n] || "";
+    box.className.baseVal = "node-box" + (mode ? " " + mode : "");
+  });
+}
+
+function stepEvo(delta) {
+  const n = LEARN_DATA.evoStages.length;
+  selectEvo((UI_STATE.evoIdx + delta + n) % n);
+}
+
+function toggleEvoAuto() {
+  const btn = document.getElementById("btnEvoAuto");
+  if (UI_STATE.evoTimer) {
+    clearInterval(UI_STATE.evoTimer);
+    UI_STATE.evoTimer = null;
+    btn.textContent = "自动演进";
+    return;
+  }
+  btn.textContent = "暂停演进";
+  UI_STATE.evoTimer = setInterval(() => stepEvo(1), 2600);
+}
+
+function setSimProxy(mode) {
+  UI_STATE.simProxy = mode;
+  document.getElementById("btnProxyDirect").classList.toggle("active", mode === "direct");
+  document.getElementById("btnProxyTun").classList.toggle("active", mode === "tun");
+  document.getElementById("simProxyText").textContent = mode === "tun" ? "TUN Fake-IP 拦截中" : "直连 / 已分流";
+  updateSimulator();
+}
+
+function setSimEngine(eng) {
+  UI_STATE.simEngine = eng;
+  document.getElementById("btnEngLocal").classList.toggle("active", eng === "local");
+  document.getElementById("btnEngColab").classList.toggle("active", eng === "colab");
+  document.getElementById("btnEngOpenlist").classList.toggle("active", eng === "openlist");
+  updateSimulator();
+}
+
+function updateSimulator() {
+  const sizeGb = Number(document.getElementById("simSize").value || 120);
+  const ranges = Number(document.getElementById("simRanges").value || 4);
+  document.getElementById("simSizeVal").textContent = sizeGb + " GB";
+  document.getElementById("simRangesVal").textContent = ranges + " 并发分片";
+
+  const alertBox = document.getElementById("simAlertBox");
+  const ruleRow = document.getElementById("simRuleRow");
+
+  if (UI_STATE.simEngine === "local") {
+    document.getElementById("simDiskOut").textContent = sizeGb + " GB (DriveFS 缓存)";
+    if (UI_STATE.simProxy === "tun") {
+      document.getElementById("simVpnOut").textContent = "198.18.x.x 劫持中断";
+      document.getElementById("simDaysOut").textContent = "握手失败";
+      alertBox.className = "callout-box danger";
+      alertBox.innerHTML = "<b>触发 TUN Fake-IP 冲突 (SSLEOFError)：</b>数据面 d.pcs.baidu.com 在假 IP 下握手断流。可复制下方 Clash DIRECT 规则分流，或立即切换左侧「引擎 2 · Colab 零 VPN」。";
+      ruleRow.hidden = false;
+    } else {
+      const mins = Math.max(2, Math.round((sizeGb * 1024) / (ranges * 14 * 60)));
+      document.getElementById("simVpnOut").textContent = "0 GB (已直连放行)";
+      document.getElementById("simDaysOut").textContent = `约 ${mins} 分钟`;
+      alertBox.className = sizeGb > 500 ? "callout-box warn" : "callout-box ok";
+      alertBox.innerHTML = sizeGb > 500
+        ? "<b>提示：</b>资料超过 500 GB，虽本机 SVIP10 可跑，但建议改用「Colab 零 VPN」彻底解放本地硬盘与关机限制。"
+        : "<b>状态健康：</b>本机 SVIP10 流式队列 + 8MiB 分块并发顺畅写入 DriveFS，无需经过 Colab 容器等待。";
+      ruleRow.hidden = true;
+    }
+  } else if (UI_STATE.simEngine === "colab") {
+    const rounds = Math.ceil(sizeGb / 700);
+    document.getElementById("simDiskOut").textContent = "0 GB (全程云端)";
+    document.getElementById("simVpnOut").textContent = "0 GB (机房直连)";
+    document.getElementById("simDaysOut").textContent = rounds > 1 ? `${rounds} 天 (700GB/轮)` : "1 轮完成 · 自动断机";
+    ruleRow.hidden = true;
+    if (rounds > 1) {
+      alertBox.className = "callout-box warn";
+      alertBox.innerHTML = `<b>700GB/天安全阀已自动激活：</b>${sizeGb} GB 接近或超过 Google 云盘单日 750 GB 硬限，系统每跑满 700 GB 返回 paused_daily_limit，次日重跑自动 skip_existing 秒跳已完成文件（共分 ${rounds} 轮）。`;
+    } else {
+      alertBox.className = "callout-box ok";
+      alertBox.innerHTML = `<b>Colab 零 VPN 最优路径：</b>${UI_STATE.simProxy === "tun" ? "本地 TUN 代理对 Colab 机房完全零影响！" : ""}本地无需挂机、0 硬盘占用，校验并 os.sync() 刷盘后立刻 unassign() 回收计算单元。`;
+    }
+  } else {
+    document.getElementById("simDiskOut").textContent = "0 GB (VPS/NAS 中转)";
+    document.getElementById("simVpnOut").textContent = "0 GB";
+    document.getElementById("simDaysOut").textContent = Math.ceil(sizeGb / 700) + " 轮 (后台常驻)";
+    alertBox.className = "callout-box ok";
+    alertBox.innerHTML = "<b>OpenList / Rclone 云中继：</b>通过 POST /api/bridge/openlist/copy 调用服务端 /api/fs/copy 或 Rclone WebDAV 7x24h 对拷，适合已持有长期在线海外主机或 NAS 的用户。";
+    ruleRow.hidden = true;
+  }
+}
+
+function copyTunRule() {
+  const rule = "DOMAIN-SUFFIX,baidupcs.com,DIRECT";
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(rule).catch(() => {});
+  }
+  const box = document.getElementById("simAlertBox");
+  box.innerHTML += " <span class='pill ok' style='margin-left:6px'>已复制规则 DOMAIN-SUFFIX,baidupcs.com,DIRECT</span>";
+}
+
+function renderQuotaPool() {
+  document.getElementById("quotaPoolGrid").innerHTML = UI_STATE.accounts.map((a, idx) => `
+    <div class="acct-card ${idx === UI_STATE.lastRoutedIdx ? "routed" : ""}">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <strong style="font-size:12.5px">${esc(a.name)}</strong>
+        <span class="pill accent num">${a.tier}</span>
+      </div>
+      <div style="font-size:11.5px;color:var(--s-ink-muted);margin-top:6px">5h 窗口余量: <span class="num">${a.w5}%</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${a.w5}%"></div></div>
+      <div style="font-size:11.5px;color:var(--s-ink-muted);margin-top:6px">周滚动余量: <span class="num">${a.ww}%</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${a.ww}%;background:var(--s-ok)"></div></div>
+    </div>
+  `).join("");
+}
+
+function dispatchRouteTask(kind) {
+  const log = document.getElementById("routerTraceLog");
+  let lines = [];
+  if (kind === "ingest") {
+    UI_STATE.lastRoutedIdx = 0;
+    lines = [
+      "[ROUTER] Task = create_notebook + ingest_file (120 MB PDF)",
+      "[CHANNEL] 命中 Official REST v1alpha -> 绕过网页端风控，支持 200MB 二进制直传",
+      "[TARGET] 自动同步索引至 02_Topics/<专题>/Sources + SQLite WAL 落库"
+    ];
+  } else if (kind === "studio_zh") {
+    let best = 0;
+    UI_STATE.accounts.forEach((a, i) => { if (a.w5 + a.ww > UI_STATE.accounts[best].w5 + UI_STATE.accounts[best].ww) best = i; });
+    UI_STATE.lastRoutedIdx = best;
+    UI_STATE.accounts[best].w5 = Math.max(5, UI_STATE.accounts[best].w5 - 12);
+    UI_STATE.accounts[best].ww = Math.max(10, UI_STATE.accounts[best].ww - 5);
+    lines = [
+      "[LANG_GUARD] normalize_studio_language('zh-Hans') -> 'zh_Hans'（避免官方连字符拒收）",
+      `[QUOTA_POOL] 选中余量最优账号 ${UI_STATE.accounts[best].name} (${UI_STATE.accounts[best].tier}) 走 Channel 2`,
+      "[SCHEDULER] 串行执行中，同账号下个任务自动注入 8–18s 随机防风控冷却"
+    ];
+  } else {
+    UI_STATE.lastRoutedIdx = 0;
+    UI_STATE.accounts[0].w5 = Math.max(5, UI_STATE.accounts[0].w5 - 16);
+    lines = [
+      "[CINE_GUARD] resolve_studio_language_for_kind('cinematic_video', 'zh_Hans') -> 强制落回 'en'",
+      "[ROUTER] 电影级高算力视频锁定 Ultra 池优先执行，避免 Free 池配额枯竭"
+    ];
+  }
+  renderQuotaPool();
+  log.innerHTML = lines.map(l => `<div>${esc(l)}</div>`).join("");
+}
+
+function resetQuotaPool() {
+  UI_STATE.accounts = [
+    { name: "Ultra-Main", tier: "ULTRA", w5: 88, ww: 94 },
+    { name: "Pro-Worker", tier: "PRO", w5: 64, ww: 80 },
+    { name: "Free-Backup", tier: "FREE", w5: 25, ww: 72 }
+  ];
+  UI_STATE.lastRoutedIdx = -1;
+  renderQuotaPool();
+  document.getElementById("routerTraceLog").innerHTML = "<div>[RESET] 多账号 5 小时与每周窗口配额已重置。</div>";
+}
+
+function renderTroubles() {
+  const list = LEARN_DATA.troubles.filter(t => UI_STATE.troubleFilter === "all" || t.cat === UI_STATE.troubleFilter);
+  document.getElementById("troubleDrawerGrid").innerHTML = list.map(t => `
+    <details class="t-card">
+      <summary>
+        <span>${esc(t.title)}</span>
+        <span class="pill accent">${esc(t.cat)}</span>
+      </summary>
+      <div class="t-body">
+        <div><b>故障现象：</b>${esc(t.symptom)}</div>
+        <div><b>底层根因：</b>${esc(t.cause)}</div>
+        <div><b>工程解药：</b>${esc(t.fix)}</div>
+      </div>
+    </details>
+  `).join("");
+}
+
+function filterTroubles(cat, btn) {
+  UI_STATE.troubleFilter = cat;
+  document.querySelectorAll("#troubleFilterBar .seg-btn").forEach(b => b.classList.toggle("active", b === btn));
+  renderTroubles();
+}
+
+/* ---------------- LAB 02 ---------------- */
+function renderProtoTimeline() {
+  document.getElementById("protoTimeline").innerHTML = LEARN_DATA.protoFrames.map((f, i) => `
+    <button type="button" class="frame-btn ${i === UI_STATE.protoIdx ? "active" : ""}" onclick="selectProtoFrame(${i})">
+      <div class="f-num">FRAME ${f.num}</div>
+      <div class="f-lbl">${esc(f.short)}</div>
+    </button>
+  `).join("");
+}
+
+function selectProtoFrame(idx) {
+  UI_STATE.protoIdx = Math.max(0, Math.min(LEARN_DATA.protoFrames.length - 1, idx));
+  UI_STATE.protoFieldIdx = 0;
+  const f = LEARN_DATA.protoFrames[UI_STATE.protoIdx];
+  renderProtoTimeline();
+  document.getElementById("protoHeroFrame").textContent = `${f.num} / 07`;
+  document.getElementById("protoComputeGauge").textContent = f.cu;
+  document.getElementById("protoFrameHeading").textContent = f.heading;
+  document.getElementById("protoFrameDesc").textContent = f.desc;
+  document.getElementById("pnColabStateSub").textContent = f.colabState;
+  document.getElementById("protoBusCaption").textContent = f.caption;
+  document.getElementById("protoPayloadFile").textContent = "当前观测对象：" + f.file;
+
+  ["pwLocalToBus", "pwBusToColab", "pwColabToBaidu", "pwColabToBus"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.className.baseVal = "flow-wire" + (f.wires.includes(id) ? " active" : "");
+  });
+  Object.keys(f.nodes).forEach(nid => {
+    const box = document.getElementById(nid);
+    if (box) box.className.baseVal = "node-box" + (f.nodes[nid] ? " " + f.nodes[nid] : "");
+  });
+  renderProtoPacket();
+  applyChaosSwitches();
+}
+
+function renderProtoPacket() {
+  const f = LEARN_DATA.protoFrames[UI_STATE.protoIdx];
+  document.getElementById("protoPacketLines").innerHTML = `{` + f.payload.map((item, i) => `
+    <button type="button" class="pkt-line ${i === UI_STATE.protoFieldIdx ? "active" : ""}" onclick="selectPacketField(${i})">
+      &nbsp;&nbsp;<span class="pkt-k">${esc(item.k)}</span>: <span class="pkt-v">${esc(item.v)}</span>${i < f.payload.length - 1 ? "," : ""}
+    </button>
+  `).join("") + `}`;
+  const sel = f.payload[UI_STATE.protoFieldIdx] || f.payload[0];
+  document.getElementById("protoFieldDetail").innerHTML = `<b>字段解析 ${esc(sel.k)}：</b>${esc(sel.exp)}`;
+}
+
+function selectPacketField(i) {
+  UI_STATE.protoFieldIdx = i;
+  renderProtoPacket();
+}
+
+function stepProto(delta) {
+  const n = LEARN_DATA.protoFrames.length;
+  selectProtoFrame((UI_STATE.protoIdx + delta + n) % n);
+}
+
+function toggleProtoAuto() {
+  const btn = document.getElementById("btnProtoAuto");
+  if (UI_STATE.protoTimer) {
+    clearInterval(UI_STATE.protoTimer);
+    UI_STATE.protoTimer = null;
+    btn.textContent = "自动播放 7 帧";
+    return;
+  }
+  btn.textContent = "暂停播放";
+  UI_STATE.protoTimer = setInterval(() => stepProto(1), 2400);
+}
+
+function applyChaosSwitches() {
+  const swTun = document.getElementById("swTun").checked;
+  const swAtomic = document.getElementById("swAtomic").checked;
+  const swFuse = document.getElementById("swFuse").checked;
+  const swQuota = document.getElementById("swQuota").checked;
+
+  document.getElementById("lampAtomic").classList.toggle("fault", swAtomic);
+  document.getElementById("lampFuse").classList.toggle("fault", swFuse);
+  let okCount = 4 - (swAtomic ? 1 : 0) - (swFuse ? 1 : 0);
+  if (swTun) { okCount = Math.max(0, okCount - 1); }
+  document.getElementById("protoInvariantScore").textContent = `${okCount} / 4 OK`;
+
+  const logs = [];
+  if (swTun) {
+    document.getElementById("pnLocalBox").className.baseVal = "node-box fault";
+    logs.push("[FAULT SW-01] 本机 TUN 198.18.0.0/15 命中 d.pcs.baidu.com -> 本机路径报 SSLEOFError；但右侧 Colab 容器处于 Google 内网，未受影响！");
+  }
+  if (swAtomic) {
+    document.getElementById("pnBusBox").className.baseVal = "node-box fault";
+    logs.push("[FAULT SW-02] 直接覆盖写 JSON 时被 DriveFS 客户端中途扫走 -> 触发 JSONDecodeError: Unterminated string。开启 .tmp -> replace() 即可 100% 免疫。");
+  }
+  if (swFuse) {
+    document.getElementById("pnColabBox").className.baseVal = "node-box fault";
+    logs.push("[FAULT SW-03] 跳过 os.sync() 立刻销毁容器 -> FUSE 页缓存中的最后块未同步上传云端！必须等待 os.sync() + grace_sec。");
+  }
+  if (swQuota) {
+    logs.push("[GUARD SW-04] 注入 920 GB -> 写至 700 GB 时 Colab_Cloud_Relay 主动截断保护并返回 paused_daily_limit，避开 750 GB 封禁线，次日 skip_existing 续传余下 220 GB。");
+  }
+  if (!logs.length) {
+    logs.push("[NOMINAL] 全部 4 项安全与一致性不变量健康：Zero-Secret · Localhost-Only · Atomic Replace · FUSE os.sync()。");
+  }
+  document.getElementById("chaosLog").innerHTML = logs.map(l => `<div>${esc(l)}</div>`).join("");
+}
+
+function renderTicketKinds() {
+  document.getElementById("kindTabs").innerHTML = LEARN_DATA.ticketKinds.map(k => `
+    <button type="button" class="seg-btn ${k.kind === UI_STATE.protoKind ? "active" : ""}" onclick="selectTicketKind('${k.kind}')">${esc(k.kind)}</button>
+  `).join("");
+  const cur = LEARN_DATA.ticketKinds.find(k => k.kind === UI_STATE.protoKind) || LEARN_DATA.ticketKinds[0];
+  document.getElementById("kindDetailBox").innerHTML = `
+    <div style="font-size:13px;margin-bottom:8px"><b>${esc(cur.label)}：</b>${esc(cur.summary)}</div>
+    <pre class="packet-box" style="margin:0">${esc(cur.sample)}</pre>
+  `;
+}
+
+function selectTicketKind(k) {
+  UI_STATE.protoKind = k;
+  renderTicketKinds();
+}
+
+/* ---------------- LAB 03 ---------------- */
+function getAssembledPartSet() {
+  const s = new Set();
+  for (let i = 0; i < UI_STATE.assembledStep; i++) {
+    (LEARN_DATA.asmSteps[i].parts || []).forEach(p => s.add(p));
+  }
+  return s;
+}
+
+function renderPartsGrid() {
+  const bays = ["控制中枢舱 (Fleet)", "云端搬运舱 (Relay)", "接入与平台舱 (Bridge)"];
+  const selPart = LEARN_DATA.parts.find(p => p.id === UI_STATE.selectedPartId) || LEARN_DATA.parts[0];
+  const linked = new Set(selPart.deps || []);
+  const assembled = getAssembledPartSet();
+
+  const grid = document.getElementById("partsBaysGrid");
+  grid.classList.toggle("exploded", UI_STATE.exploded);
+  grid.innerHTML = bays.map(b => `
+    <div class="bay-col">
+      <div style="font-size:12px;font-weight:700;color:var(--s-ink-muted);margin-bottom:2px">${esc(b)}</div>
+      ${LEARN_DATA.parts.filter(p => p.bay === b).map(p => {
+        const cls = [
+          "part-card",
+          p.id === selPart.id ? "active" : "",
+          linked.has(p.id) ? "linked" : "",
+          assembled.has(p.id) ? "assembled" : ""
+        ].filter(Boolean).join(" ");
+        return `
+          <button type="button" class="${cls}" onclick="selectPart('${p.id}')">
+            <div style="min-width:0">
+              <div style="font-size:12.5px;font-weight:700;color:var(--s-ink-primary)">${esc(p.name)}</div>
+              <div class="mono" style="font-size:11px;color:var(--s-ink-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.role)}</div>
+            </div>
+            <span class="pill ${p.id === selPart.id ? "accent" : (linked.has(p.id) ? "warn" : "")}" style="font-size:10.5px">${p.id === selPart.id ? "当前" : (linked.has(p.id) ? "连线" : "查看")}</span>
+          </button>
+        `;
+      }).join("")}
+    </div>
+  `).join("");
+
+  document.getElementById("partInspectorTitle").textContent = selPart.name;
+  document.getElementById("partInspectorSub").textContent = selPart.role;
+  document.getElementById("partInspectorBay").textContent = selPart.bay;
+  const depNames = (selPart.deps || []).map(did => (LEARN_DATA.parts.find(x => x.id === did) || {}).name || did);
+  document.getElementById("partInspectorMeta").innerHTML = `
+    <div><b>工程职责：</b>${esc(selPart.detail)}</div>
+    <div><b>Pin-out 上下游连线：</b><span style="color:var(--s-accent-2)">${esc(depNames.join("  |  "))}</span></div>
+  `;
+  renderPartCode();
+}
+
+function renderPartCode() {
+  const selPart = LEARN_DATA.parts.find(p => p.id === UI_STATE.selectedPartId) || LEARN_DATA.parts[0];
+  const lines = selPart.code || [];
+  if (UI_STATE.selectedCodeLine >= lines.length) UI_STATE.selectedCodeLine = 0;
+  document.getElementById("partCodeLines").innerHTML = lines.map((item, i) => `
+    <button type="button" class="code-line ${i === UI_STATE.selectedCodeLine ? "active" : ""}" onclick="selectCodeLine(${i})">
+      <span style="color:var(--s-ink-muted)">0${i + 1}</span>
+      <span>${esc(item.line)}</span>
+    </button>
+  `).join("");
+  const cur = lines[UI_STATE.selectedCodeLine] || lines[0];
+  document.getElementById("partCodeExplain").innerHTML = `<b>第 0${UI_STATE.selectedCodeLine + 1} 行注解：</b>${esc(cur.exp)}`;
+}
+
+function selectPart(pid) {
+  UI_STATE.selectedPartId = pid;
+  UI_STATE.selectedCodeLine = 0;
+  renderPartsGrid();
+}
+
+function selectCodeLine(idx) {
+  UI_STATE.selectedCodeLine = idx;
+  renderPartCode();
+}
+
+function toggleExplodedView() {
+  UI_STATE.exploded = !UI_STATE.exploded;
+  document.getElementById("btnExplodeToggle").textContent = UI_STATE.exploded ? "收拢集成视图" : "切换爆炸分离视图";
+  renderPartsGrid();
+}
+
+function renderAssemblySteps() {
+  document.getElementById("asmProgressStat").textContent = `${UI_STATE.assembledStep} / 6`;
+  document.getElementById("asmStepsList").innerHTML = LEARN_DATA.asmSteps.map((s, idx) => {
+    const done = idx < UI_STATE.assembledStep;
+    return `
+      <div class="asm-step ${done ? "done" : ""}">
+        <div>
+          <div style="font-weight:700">${esc(s.title)}</div>
+          <div style="font-size:11.5px;color:var(--s-ink-muted)">${esc(s.detail)}</div>
+        </div>
+        <span class="pill ${done ? "ok" : ""}">${done ? "已装配" : "待装"}</span>
+      </div>
+    `;
+  }).join("");
+}
+
+function advanceAssembly() {
+  if (UI_STATE.assembledStep < 6) UI_STATE.assembledStep += 1;
+  renderAssemblySteps();
+  renderPartsGrid();
+}
+
+function assembleAllSteps() {
+  UI_STATE.assembledStep = 6;
+  renderAssemblySteps();
+  renderPartsGrid();
+}
+
+function resetAssembly() {
+  UI_STATE.assembledStep = 0;
+  renderAssemblySteps();
+  renderPartsGrid();
+}
+
+function selectArenaPkg(pkg) {
+  UI_STATE.arenaPkg = pkg;
+  document.getElementById("arenaPkgPdf").classList.toggle("active", pkg === "pdf");
+  document.getElementById("arenaPkgHuge").classList.toggle("active", pkg === "huge");
+  document.getElementById("arenaPkgUrl").classList.toggle("active", pkg === "url");
+}
+
+function clearArenaLog() {
+  document.getElementById("arenaStatusPill").textContent = "待启动";
+  document.getElementById("arenaStatusPill").className = "pill accent";
+  document.getElementById("arenaLogBox").innerHTML = "<div>[ARENA] 日志已清空，点击「启动端到端推演」重新跑通。</div>";
+}
+
+function runVirtualArena() {
+  if (UI_STATE.assembledStep < 6) assembleAllSteps();
+  const pill = document.getElementById("arenaStatusPill");
+  pill.textContent = "推演完成";
+  pill.className = "pill ok";
+  const logsByPkg = {
+    pdf: [
+      "[01 SOURCE] 选定 120MB PDF 教材 -> CapabilityRouter 判断 < 200MB",
+      "[02 BRIDGE] 本机 SVIP10 直连通道写入 Google Drive -> NLM_Hub/02_Topics/AI系统精讲/Sources/",
+      "[03 INGEST] Official REST API v1alpha 稳态建本并导入该 PDF (零网页风控)",
+      "[04 STUDIO] 调度 Ultra-Main 账号生成 zh_Hans 思维导图与报告 -> 归档至 Artifacts/",
+      "[DONE] 端到端闭环耗时 4.2s 模拟完毕，14 份 SQLite 在线备份就绪。"
+    ],
+    huge: [
+      "[01 SOURCE] 选定 850GB 课程视频合集 -> 超过 700GB/天安全阀，自动委派给 Colab-Cloud-Relay",
+      "[02 RELAY] .tmp -> replace() 原子投递工单至 ColabCloudRelay/queue/ -> 零本机硬盘与 VPN",
+      "[03 QUOTA] Round 1 同步至 700GB 主动暂停 returned paused_daily_limit -> 次日 skip_existing 续传 150GB",
+      "[04 FLUSH] verify_transferred_files() 通过 -> os.sync() FUSE 刷盘 -> unassign() 释放容器",
+      "[DONE] 全部讲义自动挂载进 NLM_Hub/02_Topics/ 并进入 NotebookLM 生成索引！"
+    ],
+    url: [
+      "[01 SOURCE] 选定海外学术论文与模型直链 URL -> 投递 url_to_gdrive 工单",
+      "[02 RELAY] Colab_Cloud_Relay.ipynb 从 Google 机房万兆带宽离线拉取入 Google Drive",
+      "[03 INGEST] Official Remote MCP Streamable HTTP 直接引用来源入库新笔记本",
+      "[04 QUIZ] 调度 Pro-Worker 账号（等 8–18s 防风控延迟）生成 Quiz + Audio Overview 完毕！"
+    ]
+  };
+  document.getElementById("arenaLogBox").innerHTML = (logsByPkg[UI_STATE.arenaPkg] || logsByPkg.pdf).map(l => `<div>${esc(l)}</div>`).join("");
+}
+
+function renderQuiz() {
+  const qs = LEARN_DATA.quiz;
+  let score = 0;
+  qs.forEach((item, idx) => {
+    if (UI_STATE.quizAnswers[idx] === item.ans) score += 1;
+  });
+  document.getElementById("globalQuizBadge").textContent = `通关测验 ${score} / ${qs.length}`;
+  document.getElementById("asmQuizStat").textContent = `${score} / ${qs.length}`;
+
+  document.getElementById("quizGrid").innerHTML = qs.map((item, idx) => {
+    const chosen = UI_STATE.quizAnswers[idx];
+    const hasAnswered = chosen !== undefined;
+    return `
+      <div class="quiz-q">
+        <div style="font-size:13.5px;font-weight:700">${esc(item.q)}</div>
+        <div class="quiz-opts">
+          ${item.opts.map((opt, oi) => {
+            let cls = "quiz-opt";
+            if (hasAnswered) {
+              if (oi === item.ans) cls += " correct";
+              else if (oi === chosen) cls += " wrong";
+            }
+            return `<button type="button" class="${cls}" onclick="answerQuiz(${idx}, ${oi})"><span class="num">${oi + 1}.</span><span>${esc(opt)}</span></button>`;
+          }).join("")}
+        </div>
+        ${hasAnswered ? `
+          <div class="callout-box ${chosen === item.ans ? "ok" : "warn"}" style="margin-top:9px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <span><b>${chosen === item.ans ? "回答正确" : "再思考下"}：</b>${esc(item.exp)}</span>
+            <button type="button" class="btn sm" onclick="jumpToPart('${item.part}')">定位对应组件</button>
+          </div>
+        ` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+function answerQuiz(qIdx, oIdx) {
+  UI_STATE.quizAnswers[qIdx] = oIdx;
+  renderQuiz();
+}
+
+function resetQuiz() {
+  UI_STATE.quizAnswers = {};
+  renderQuiz();
+}
+
+function jumpToPart(pid) {
+  selectPart(pid);
+  document.getElementById("partsBaysGrid").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function initFromHash() {
+  const h = (window.location.hash || "").replace(/^#\/?/, "");
+  const initialTheme = document.documentElement.getAttribute("data-theme") || "obsidian";
+  document.getElementById("learnThemeLabel").textContent = initialTheme === "atelier" ? "切换黑曜石深色" : "切换暖纸工坊";
+  selectEvo(0);
+  updateSimulator();
+  renderQuotaPool();
+  renderTroubles();
+  selectProtoFrame(0);
+  renderTicketKinds();
+  renderPartsGrid();
+  renderAssemblySteps();
+  renderQuiz();
+  if (["scale", "protocol", "assembly"].includes(h)) {
+    switchLab(h, false);
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  const h = (window.location.hash || "").replace(/^#\/?/, "");
+  if (["scale", "protocol", "assembly"].includes(h)) switchLab(h, false);
+});
+
+initFromHash();
+</script>
+</body>
+</html>
